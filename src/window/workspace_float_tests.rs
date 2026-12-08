@@ -132,7 +132,7 @@ fn workspace_native_float(cx: &mut gpui::TestAppContext) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.draw(cx).clear(cx);
         window.dispatch_action(
-            Box::new(gpui_shell::action::ShellAction::new("tab.close")),
+            Box::new(herdr_shell::action::ShellAction::new("tab.close")),
             cx,
         );
     })

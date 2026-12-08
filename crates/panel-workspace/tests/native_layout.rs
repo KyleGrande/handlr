@@ -273,15 +273,20 @@ fn manifest_opt_in_shares_custom_headers_without_changing_the_document() {
 #[test]
 fn workspace_terminals_use_the_shipped_app_presentation() {
     let main: layout::Node = serde_json::from_str(include_str!("../../../defaults/layouts/main.json")).unwrap();
+    let center = workspace::default_center();
+    let tabs = center.find("@workspace/tabs").unwrap();
+    let terminal = center.find("@workspace/active-tab").unwrap();
+    assert_eq!(tabs.content(), main.find("tabs").unwrap().content());
+    assert_eq!(tabs.size, main.find("tabs").unwrap().size);
+    assert!(matches!(terminal.content(), Some(layout::Content::Context { .. })));
+    assert_eq!(terminal.content(), main.find("main").unwrap().content());
+    assert_eq!(center.find("@workspace/terminal-body").unwrap().children().len(), 1);
+    assert!(center.find("panel").is_none());
+    assert!(center.find("sidebar").is_none());
     let main = serde_json::to_value(main).unwrap();
-    let center = serde_json::to_value(workspace::default_center()).unwrap();
-    let work = &main["children"][1];
+    let center = serde_json::to_value(center).unwrap();
     assert_eq!(center["terminal_padding"], main["terminal_padding"]);
     assert_eq!(center["background"], main["background"]);
-    assert_eq!(center["children"][0]["content"], work["children"][0]["content"]);
-    assert_eq!(center["children"][0]["size"], work["children"][0]["size"]);
-    assert_eq!(center["children"][1]["padding"], work["children"][1]["padding"]);
-    assert_eq!(center["children"][1]["children"][0]["content"], work["children"][1]["children"][0]["content"]);
 }
 
 #[test]

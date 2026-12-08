@@ -101,7 +101,7 @@ impl AppWindow {
         if !commands.is_empty() {
             if let Err(error) = self.workspace.as_mut().unwrap().commands(commands) {
                 // A failed save restores the accepted geometry as well as state.
-                self.chrome = self.workspace_projection(
+                *self.chrome_mut() = self.workspace_projection(
                     self.workspace.as_ref().unwrap().engine.document(),
                     &self.file_chrome,
                 )?;
@@ -353,7 +353,7 @@ impl AppWindow {
             return Err(error);
         }
         let reply = self.workspace.as_ref().unwrap().inspect();
-        self.chrome = projected;
+        *self.chrome_mut() = projected;
         self.sync(window, cx);
         Ok(reply)
     }
