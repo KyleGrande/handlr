@@ -147,7 +147,7 @@ mod tests {
     fn engine() -> Engine {
         Engine::new(
             Store::import(include_str!(
-                "../../handlr/prototype/workspaces/panel-workspace-native.json"
+                "../../handlr/tests/fixtures/workspace-full.json"
             ))
             .unwrap(),
         )
