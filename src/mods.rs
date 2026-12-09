@@ -1387,10 +1387,23 @@ fn module(inst: Instance, copy: u64) -> HostModule {
         .async_function("readTextFile", |a| {
             let path = a.string(0)?.to_owned();
             let on = opt_str(a.get(1), "on");
+            #[cfg(not(test))]
             let read = crate::mod_files::read_with(on, path, |on, path| match on {
                 Some(m) => read_remote(m, path),
                 None => read_local(path),
             });
+            // As with exec_future, a GPUI test must queue the real result
+            // before polling; a filesystem worker cannot wake its scheduler.
+            #[cfg(test)]
+            let read = {
+                let (tx, rx) = async_channel::bounded(1);
+                let result = match on.as_deref() {
+                    Some(m) => read_remote(m, &path),
+                    None => read_local(&path),
+                };
+                tx.try_send(result).expect("the read result channel is empty");
+                rx
+            };
             Ok(async move {
                 let text = read.recv().await.map_err(|e| HostError::new(e.to_string()))?.map_err(HostError::new)?;
                 Ok(text.map(HostValue::from).unwrap_or(HostValue::Null))
