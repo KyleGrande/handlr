@@ -19,4 +19,3 @@ test('native layout uses the shipped terminal center and a matching workspace do
   const preview = await readFile(new URL(`../workspace/${native.preview}`, import.meta.url), 'utf8');
   assert.match(preview, /<svg\b/);
 });
-
