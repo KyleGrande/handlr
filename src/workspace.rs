@@ -339,7 +339,7 @@ mod header_mode_tests {
 
     #[test]
     fn no_headers_reclaims_height_without_changing_saved_state_or_group_tabs() {
-        let mut document = Store::import(include_str!("../handlr/prototype/workspaces/panel-workspace-native.json")).unwrap();
+        let mut document = Store::import(include_str!("../handlr/tests/fixtures/workspace-full.json")).unwrap();
         document.groups[0].views[0].sections[0].collapsed = true;
         let saved = serde_json::to_value(&document).unwrap();
         let normal = project(&document, &default_center()).unwrap();

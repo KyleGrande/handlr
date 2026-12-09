@@ -10009,7 +10009,7 @@ export default class Fixture extends View {
         let folder = home.join("mods/example");
         std::fs::write(folder.join("link.js"), "export function handleLink() {}").unwrap();
         std::fs::write(folder.join("mod.json"), r#"{"place":"none","link_handlers":[{"kind":"url","pattern":"^https://example.com/"}]}"#).unwrap();
-        let doc = serde_json::from_str(include_str!("../handlr/prototype/workspaces/panel-workspace-native.json")).unwrap();
+        let doc = serde_json::from_str(include_str!("../handlr/tests/fixtures/workspace-full.json")).unwrap();
         view.update_in(cx, |this, window, cx| {
             let mut session = crate::workspace::Session::load(home.join("workspaces/panels.json")).unwrap();
             session.import(doc, 0).unwrap();

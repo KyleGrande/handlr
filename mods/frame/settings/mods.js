@@ -1,5 +1,5 @@
 // Read-only inventory. Paths are passed as data, never interpolated into sh.
-const HANDLR = ["toolbox", "context", "rigs", "ticket"];
+const HANDLR = ["layouts", "machines", "tabs", "pane", "spaces", "agents", "files", "changes", "toolbox", "context", "rigs", "ticket"];
 const ABOUT = {
   toolbox: "Command shortcuts for your Space.",
   context: "Space and agent notes and tags.",
@@ -7,6 +7,21 @@ const ABOUT = {
   ticket: "Tasks, pull requests and related checkouts.",
 };
 const object = value => value && typeof value === "object" && !Array.isArray(value);
+
+// Mod-owned declarations interpreted only by this Settings mod.
+export function modSettings(manifest) {
+  if (!Array.isArray(manifest.settings)) return [];
+  const ids = new Set();
+  return manifest.settings.filter(item => {
+    if (!object(item) || typeof item.id !== "string" || !/^[a-z0-9-]+$/.test(item.id) || ids.has(item.id)
+      || typeof item.title !== "string" || !["toggle", "action"].includes(item.type)
+      || (item.setting && (typeof item.setting !== "string" || ["__proto__", "constructor", "prototype"].includes(item.setting)))
+      || (item.shared && typeof item.shared !== "string") || (item.command && typeof item.command !== "string")
+      || (item.args && !object(item.args)) || (item.type === "action" && !item.command)
+      || (item.type === "toggle" && !item.setting && !item.shared)) return false;
+    ids.add(item.id); return true;
+  });
+}
 
 export async function readMods({ home, platform, exec, readTextFile }) {
   const root = `${home}/mods`;
@@ -33,7 +48,7 @@ export async function readMods({ home, platform, exec, readTextFile }) {
     catch (e) { error = String(e?.message ?? e); }
     const panel = manifest.workspace_header === true || manifest.button?.opens === "panel" || ["left", "right", "top", "bottom", "top_center", "bottom_center"].includes(manifest.place);
     const title = [manifest.title, manifest.button?.label, manifest.name].find(value => typeof value === "string" && value.trim()) ?? id.charAt(0).toUpperCase() + id.slice(1);
-    return { id, title, panel, openable: !error && (panel || object(manifest.overlay)),
+    return { id, title, panel, settings: modSettings(manifest), openable: !error && (panel || object(manifest.overlay)),
       kind: ownership[id]?.user_owned ? "Customized" : Object.hasOwn(bundled, id) ? "Bundled" : "Personal",
       pending: ownership[id]?.pending === true, handlr: HANDLR.includes(id),
       about: error ? "Manifest needs attention." : ABOUT[id] ?? (typeof manifest.description === "string" ? manifest.description : panel ? "Workspace panel." : object(manifest.overlay) ? "Popup or dialog." : "Layout component."), error };

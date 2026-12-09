@@ -67,7 +67,9 @@ jobs:
         include:
           # Match release's glibc floor and native platform runners.
           - { platform: linux-x86_64, runner: ubuntu-22.04 }
-          - { platform: macos-aarch64, runner: macos-15 }
+          # ARM hosted runners are not being acquired during the capacity outage.
+          # Run macOS natively on Intel; ARM is also checked locally.
+          - { platform: macos-x86_64, runner: macos-15-intel }
           - { platform: windows-x86_64, runner: windows-2022 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -126,10 +128,24 @@ jobs:
           fi
       - name: Build tests
         run: |
-          cargo test --locked $PKGS \
-            --config 'profile.dev.package."*".opt-level=0' \
-            --config 'profile.dev.package.herdr-shell.opt-level=0' \
-            --no-run
+          build_log="$RUNNER_TEMP/handlr-build-tests.log"
+          for attempt in 1 2 3; do
+            set +e
+            cargo test --locked $PKGS \
+              --config 'profile.dev.package."*".opt-level=0' \
+              --config 'profile.dev.package.herdr-shell.opt-level=0' \
+              --no-run 2>&1 | tee "$build_log"
+            result=${PIPESTATUS[0]}
+            set -e
+            if [ "$result" = 0 ]; then break; fi
+            # Zig's pinned archive host can return a transient HTTP error.
+            # Do not retry compilation errors or any test execution.
+            if [ "$attempt" = 3 ] || ! grep -Eq "bad HTTP response code: '(429|50[0-9])([[:space:]]|')" "$build_log"; then
+              exit "$result"
+            fi
+            echo "Retrying transient Zig archive download ($attempt/3)"
+            sleep "$((attempt * 5))"
+          done
           if [ "$RUNNER_OS" = Linux ]; then
             bash scripts/test-base --no-opt --no-run
           fi
