@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import * as pure from '../../defaults/frame/settings/glass-state.js';
+import * as pure from '../../mods/frame/settings/glass-state.js';
 
-const source = (await readFile(new URL('../../defaults/frame/settings/glass.js', import.meta.url), 'utf8'))
+const source = (await readFile(new URL('../../mods/frame/settings/glass.js', import.meta.url), 'utf8'))
   .replace(/^import .*;\n/gm, '').replace(/export /g, '');
 const palette = {
   background: '#17191d', canvas: '#111316', chrome: '#0b0d10', surface: '#17191d',
@@ -25,8 +25,8 @@ function fixture(name = 'Handlr', original = { id: 'root', children: [{ id: 'tab
     layout: () => original, notify: () => {}, run: (command, args) => { assert.equal(command, 'layout.switch'); values.layout = args.name; },
   };
   const api = new Function('host', 'pure', `const {${Object.keys(host).join(',')}} = host;
-    const {newGlassState,reconcileGlass,glassCanBlur,glassBackgroundValue} = pure;
-    ${source}; return {setGlass, setGlassBackground, setGlassFinish, glassBackground, glassFrost, disableAllGlass, glassEnabled, startGlass};`)(host, pure);
+    const {newGlassState,reconcileGlass,glassCanBlur,glassBackgroundValue,glassCardFill} = pure;
+    ${source}; return {setGlass, setGlassBackground, setGlassFinish, glassBackground, glassFrost, glassTerminal, disableAllGlass, glassEnabled, startGlass};`)(host, pure);
   return { api, files, values, current, signal: value => { signal = value; },
     root: () => JSON.parse(files.get(`/app/layouts/${values.layout}.json`)),
     edit: edit => { const root = JSON.parse(files.get(`/app/layouts/${values.layout}.json`)); edit(root); files.set(`/app/layouts/${values.layout}.json`, JSON.stringify(root)); },
@@ -157,14 +157,14 @@ test('manual blur disable selects opaque fills and survives disabling Glass', as
 });
 
 test('controller copies remain synchronized across the mod module sandbox', async () => {
-  for (const file of ['glass.js', 'glass-state.js']) {
-    assert.equal(await readFile(new URL(`../../defaults/frame/settings/${file}`, import.meta.url), 'utf8'),
-      await readFile(new URL(`../../defaults/mods/tabs/${file}`, import.meta.url), 'utf8'), 'run node handlr/scripts/sync-glass.mjs');
+  for (const owner of ['tabs', 'sheet-tabs']) for (const file of ['glass.js', 'glass-state.js']) {
+    assert.equal(await readFile(new URL(`../../mods/frame/settings/${file}`, import.meta.url), 'utf8'),
+      await readFile(new URL(`../../mods/${owner}/${file}`, import.meta.url), 'utf8'), 'run node handlr/scripts/sync-glass.mjs');
   }
 });
 
 test('Settings toggles Glass and Seamless independently and immediately refreshes their combination', async () => {
-  const text = (await readFile(new URL('../../defaults/frame/settings/main.js', import.meta.url), 'utf8'))
+  const text = (await readFile(new URL('../../mods/frame/settings/main.js', import.meta.url), 'utf8'))
     .replace(/^import .*;\n/gm, '').replace('export default class Settings', 'class Settings');
   const events = [];
   let enabled = false;
@@ -206,7 +206,7 @@ test('all resting panes retain visible glass through stacked backgrounds', () =>
     const panel = stacked([...base, opacity(glass.colors.surface), opacity(glass.colors.surface), opacity(glass.colors.background)]);
     const terminal = stacked([...base, opacity(glass.content.pane.background), glass.terminal_opacity, glass.terminal_opacity]);
     assert.ok(panel < (background === '#ffffff' ? .9999 : .82), 'nested panel backgrounds must remain translucent');
-    assert.ok(terminal < (background === '#ffffff' ? .99 : .75), 'resting terminal backgrounds must remain translucent');
+    assert.ok(terminal < (background === '#ffffff' ? .999 : .75), 'resting terminal backgrounds must remain translucent');
     if (background === '#ffffff') assert.ok(opacity(glass.colors.background) >= .8, 'white frost stays near white even over a black backdrop');
     assert.equal(glass.content.pane.background, pure.glassCardFill(glass.colors.background));
     assert.equal(glass.colors.border, colors.border);
@@ -293,7 +293,7 @@ test('Glass journals stable card fills while the border carries focus', async ()
   assert.equal(f.root().terminal_opacity, 0);
   f.current.dark = false;
   await f.api.setGlass(true);
-  assert.equal(pane().focus_background, '#ffffffd1');
+  assert.equal(pane().focus_background, '#fffffffa');
   f.signal({ code: 0, stdout: 'reduced' });
   await f.api.setGlass(true);
   assert.equal(pane().focus_background, original.children[1].content.pane.focus_background);
@@ -443,10 +443,19 @@ test('white panel and card fills stay white with stable focus without changing t
     const backdrop = pure.glassMaterial(light, true, strength, 100).background;
     assert.equal(root.colors.background, backdrop);
     assert.equal(root.colors.surface, '#ffffffd1');
-    assert.equal(root.content.pane.background, '#ffffffd1');
+    assert.equal(root.content.pane.background, '#fffffffa');
     assert.equal(root.content.pane.focus_background, root.content.pane.background);
   }
-  assert.equal(pure.glassCardFill('#ffffff', 0), '#ffffff4d', 'clear finish retains the lighter card');
+  assert.equal(pure.glassCardFill('#ffffff', 0), '#ffffffe6', 'low frost retains a near-white terminal base');
+  for (const background of [0, 3, 100]) for (const frost of [0, 20, 100]) {
+    const original = { id: 'terminal', content: { pane: {} } };
+    const state = { ...pure.newGlassState(original), background, frost };
+    const { root } = pure.reconcileGlass(original, state, light, {}, true);
+    const opacity = color => parseInt(color.slice(-2), 16) / 255;
+    assert.ok(opacity(root.content.pane.background) >= .90, 'terminal stays whitish at low slider values, even over black');
+    assert.equal(root.content.pane.focus_background, root.content.pane.background);
+    assert.equal(root.colors.background, pure.glassMaterial(light, true, background, frost).background, 'terminal whitening does not change the surrounding glass');
+  }
 });
 
 
@@ -461,4 +470,96 @@ test('dark frost adjusts cards independently and preserves the existing full-fro
   assert.equal(clear.content.pane.focus_background, clear.content.pane.background);
   assert.equal(frosted.content.pane.focus_background, frosted.content.pane.background);
   assert.equal(clear.terminal_opacity, frosted.terminal_opacity);
+});
+
+test('terminal slider is independent, persists zero, and restores authored fills', async () => {
+  const original = { id: 'terminal', content: { pane: { background: '#112233', focus_background: '#445566' } }, children: [{ id: 'tabs', content: { mod: 'tabs' } }] };
+  const f = fixture('Handlr', original);
+  f.current.dark = false;
+  await f.api.setGlass(true);
+  const backdrop = f.root().colors.background;
+  await f.api.setGlassFinish({ terminal: 0 });
+  assert.equal(f.api.glassTerminal(), 0);
+  assert.equal(f.root().content.pane.background, '#ffffff00');
+  assert.equal(f.root().content.pane.focus_background, '#ffffff00');
+  assert.equal(f.root().colors.background, backdrop);
+  await f.api.setGlassFinish({ terminal: 35 });
+  await f.api.setGlassFinish({ frost: 0, background: 0 });
+  assert.equal(f.root().content.pane.background, '#ffffff59');
+  await f.api.setGlass(true);
+  assert.equal(f.api.glassTerminal(), 35);
+  await f.api.setGlassFinish({ terminal: 100 });
+  assert.equal(f.root().content.pane.background, '#ffffffff');
+  f.signal({ code: 0, stdout: 'reduced' });
+  await f.api.setGlass(true);
+  assert.equal(f.root().content.pane.background, original.content.pane.background, 'accessibility fallback restores opaque authored material');
+  await f.api.setGlass(false);
+  assert.deepEqual(f.root(), original);
+});
+
+test('unconfigured terminal strength follows the old material until explicitly changed', async () => {
+  const f = fixture('Handlr', { id: 'terminal', content: { pane: {} }, children: [{ id: 'tabs', content: { mod: 'tabs' } }] });
+  f.current.dark = false;
+  await f.api.setGlass(true);
+  assert.equal(f.api.glassTerminal(), 98);
+  await f.api.setGlassFinish({ frost: 0 });
+  assert.equal(f.api.glassTerminal(), 90);
+  assert.equal(JSON.parse(f.files.get('/app/glass.json')).layouts.Handlr.terminal, undefined);
+  f.current.dark = true;
+  await f.api.setGlass(true);
+  assert.equal(f.api.glassTerminal(), 10);
+});
+
+test('delayed slider edits save to their layout and defer painting with another layout’s palette', async () => {
+  const f = fixture('Handlr', { id: 'terminal', content: { pane: {} }, children: [{ id: 'tabs', content: { mod: 'tabs' } }] });
+  f.current.dark = false;
+  await f.api.setGlass(true);
+  const before = f.files.get('/app/layouts/Handlr.json');
+  f.values.layout = 'another-layout';
+  f.current.dark = true;
+  await f.api.setGlassFinish({ terminal: 35 }, 'Handlr');
+  assert.equal(f.files.get('/app/layouts/Handlr.json'), before);
+  assert.equal(JSON.parse(f.files.get('/app/glass.json')).layouts.Handlr.terminal, 35);
+  f.values.layout = 'Handlr'; f.current.dark = false;
+  await f.api.setGlass(true);
+  assert.equal(f.root().content.pane.background, '#ffffff59');
+});
+
+test('light terminal can match the window glass without changing a legacy dark preference', async () => {
+  const f = fixture('Handlr', { id: 'terminal', content: { pane: {} }, children: [{ id: 'tabs', content: { mod: 'tabs' } }] });
+  f.current.dark = false;
+  await f.api.setGlass(true);
+  await f.api.setGlassFinish({ terminal: 52 });
+  const backdrop = f.root().colors.background;
+  await f.api.setGlassFinish({ terminal_light: 0 });
+  assert.equal(f.api.glassTerminal(), 0);
+  assert.equal(f.root().content.pane.background, '#ffffff00');
+  assert.equal(f.root().content.pane.focus_background, '#ffffff00');
+  assert.equal(f.root().content.pane.shadow, undefined, 'no black shadow under the clear light card');
+  assert.equal(f.root().colors.background, backdrop);
+  f.current.dark = true;
+  await f.api.setGlass(true);
+  assert.equal(f.api.glassTerminal(), 52);
+  assert.equal(f.root().content.pane.background, '#2e303485');
+  assert.equal(f.root().content.pane.shadow, 'sm', 'dark mode retains its floating-card shadow');
+  await f.api.setGlassFinish({ terminal_dark: 35 });
+  f.current.dark = false;
+  await f.api.setGlass(true);
+  assert.equal(f.api.glassTerminal(), 0);
+  assert.equal(f.root().content.pane.background, '#ffffff00');
+  const saved = JSON.parse(f.files.get('/app/glass.json')).layouts.Handlr;
+  assert.equal(saved.terminal, 52, 'legacy preference remains available as fallback');
+  assert.equal(saved.terminal_dark, 35);
+  assert.equal(saved.terminal_light, 0);
+});
+
+
+test('Glass keeps the new shipped tab bar intact through enable and disable', async () => {
+  const original = { id: 'root', theme: { light: 'light', dark: 'dark' }, children: [{ content: { mod: 'sheet-tabs' } }] };
+  const f = fixture('main', original);
+  await f.api.setGlass(true);
+  assert.equal(f.root().window_blur, true);
+  assert.deepEqual(f.root().children, original.children);
+  await f.api.setGlass(false);
+  assert.deepEqual(f.root(), original);
 });
