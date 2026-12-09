@@ -18,3 +18,13 @@
 /defaults/mods/files/gpui-kit.d.ts
 /defaults/mods/files/jsconfig.json
 /node_modules
+/defaults/mods/machines/gpui-kit.d.ts
+/defaults/mods/machines/jsconfig.json
+/defaults/frame/settings/gpui-kit.d.ts
+/defaults/frame/settings/jsconfig.json
+
+# Local Handlr workspace state
+/handlr/mod-worktrees/
+/handlr/rig.handlr.json
+/.herdr/toolbox.json
+.DS_Store

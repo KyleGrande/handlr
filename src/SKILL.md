@@ -15,6 +15,13 @@ workspace section for schemas and current limitations. It is not the complete
 docking release. Do not test it by switching the person's production window;
 use an isolated app home and Core session.
 
+`workspace.remember {enabled: true}` enables automatic per-space panel arrangements
+(Settings → Look → Remember layout per space); false retains the current arrangement.
+`workspace.inspect` includes `space` and `workspace`; use `expected_space` and
+`expected_workspace` with `workspace.import` to guard delayed work after navigation.
+Open Layouts from the command palette to save, apply, update, rename, duplicate
+or delete personal panel arrangement presets. These do not contain terminal sessions.
+
 `workspace.float {panel?, group?}` moves a mod panel into a resizable native
 window while keeping its existing live copy. `workspace.dock {panel?, group?,
 edge?}` returns it to its dock. Closing that window also redocks it. On macOS,
@@ -175,15 +182,32 @@ always follows the sub-agent tree. Both walks stop at children with a pane or a
 
 ## Move local workspace panels
 
+Native dock visibility is saved with the workspace. `layout.hide`,
+`layout.show` and `layout.toggle` accept `@workspace/zone/<edge>`; opening a
+panel through `workspace.open` reveals its dock without resetting other docks.
+Dropping a panel back into the same position leaves the layout unchanged.
+
+Handlr development checkouts provide `handlr/scripts/dev-build-status.mjs` and
+`cd handlr && npm run dev:tools` to configure build status and explicit Rebuild & reopen / Reopen buttons in
+Rigs. The status distinguishes changed build inputs from a current installation
+that needs reopening. Builds and relaunches run only on explicit action.
+
 In an opt-in panel workspace, drag the centered six-dot grip in a section header to move that
 section. Drag a view tab to move the view, or the centered six-dot grip in the tab
-row to move the whole group. A translucent area highlight shows the destination, matching terminal dragging. Window
+row to move the whole group. A translucent area highlight shows the panel's resulting
+position and size, including its share of an occupied dock. Window
 edges accept new groups, including hidden top/bottom zones. Horizontal drops
 show separate **full width** and **center** targets: the outer target spans the
 window, while the inner target only spans the terminal column and preserves the
 side panes' full height. Engine edge values are `top`/`bottom` for full width and
 `top_center`/`bottom_center` for center-only docks. Dropping a section
 on a view tab inserts it there; dropping a group on a view tab merges its views.
+To make a Tab Group from standalone or stacked panels, drag a section's grip
+onto the **+ Tab Group** target beside another panel's title. Those two panels
+become separate tabs; other stacked panels stay in their existing views.
+Cmd+Shift+P → **Create Tab Group…** offers the same operation: choose the first
+panel, then the second. Escape cancels. Grouping is one undoable workspace
+transaction and persists across restart.
 Hover a panel header for float/redock, expand/restore and close buttons on the right.
 Mod actions sit beside the title on the left and appear on hover.
 Double-click its title or a view tab to rename; Enter saves, Escape cancels.
@@ -246,8 +270,9 @@ those files or the generated guide. The app rewrites them on start.
   `"focus"` from `nextCommand()` and focuses its own keyboard handle.
 - A mod's `watchFolder(dir)` promise has `cancel()`; cancel it when the folder
   is no longer shown. It resolves with `[]` and releases only that call.
-- Shipped mods belong to Herdr: duplicate with `mod.clone` before editing.
-  Shipped layouts likewise use `layout.clone` for a personal copy.
+- Editing a bundled mod makes its active copy user-owned; startup keeps it
+  in place. Use `mod.clone` only for an additional independent variant.
+  Shipped layouts still use `layout.clone` for a personal copy.
   Discover required arguments with `herdr-app commands`.
 - `InputState`, `TextareaState` and `EditorState` use `focus()` to take the
   keyboard and `blur()` to hand it back to Herdr. `release()` frees the state.
@@ -312,7 +337,98 @@ In a panel workspace, use `do workspace.open '{"name":"files"}'` to add or revea
 
 Closed workspace panels remember their last dock, group/view, order and size across restart. `workspace.open` restores that placement before falling back to the mod default.
 
+Settings → Look → Seamless removes panel outlines and blends panel layers into the
+app background, preserving the app canvas and terminal background colors.
+Panel shells and title rows use the `surface` color so seamless mode clears
+their own fills as well as the surrounding frame.
+The Settings mod manages this color preset and restores previous colors when disabled.
+Settings → Look → Glass adds an opt-in frosted finish on macOS layouts using the
+bundled tabs panel, including Handlr. Bundled layouts open as personal copies.
+Glass follows the selected theme and keeps all panels and resting terminals
+translucent, with stable terminal fills across focus and hover. Border color
+carries focus and hover (frames reuse their authored focus border color). Text stays
+opaque. Optional pane-frame `focus_background` selects that terminal’s fill
+while it has focus; other panes keep `background`. With the field absent,
+existing layouts behave as before. Glass restores only its own overrides
+when disabled. Glass and Seamless can be used together: Seamless clears panel
+fills and outlines while Glass retains rounded terminal cards with soft
+shadows in dark mode and rounded resting/focused fills. The terminal background passes are
+transparent so they cannot cover the rounded frame corners. Glass background
+adjusts the backdrop per layout from the base tint (0%) to resting-
+terminal frost (100%, the default). Either control can be turned off independently.
+Terminal background independently sets terminal card opacity over the window
+glass, from clear (0%) to solid (100%), while glyphs stay opaque. Its per-layout
+`terminal` preference lives in the mod-owned `glass.json`; leaving it unset
+preserves existing material. Pane headers round their outward corners to the
+frame’s inner radius, keeping their fill inside the highlighted border.
+The slider saves `terminal_light` or `terminal_dark` for the active appearance;
+the legacy `terminal` preference remains a fallback. A 0% light terminal uses
+the window glass directly, avoiding an extra white card layer while retaining
+the dark appearance’s own transparency preference.
+Light glass omits the card drop shadow to avoid its black interior showing
+through as gray. Dark glass retains the existing shadow and terminal fill.
+Light terminal cards default to a 90–98% white fill even at low Glass slider values;
+the surrounding backdrop remains independently adjustable.
+Light Glass defaults to 82–87% white backdrop opacity to retain a white frosted
+look over dark content. Its White frost slider blends from the earlier clear
+finish (0%) to white frost (100%), independently of Glass background strength.
+Both values are saved per layout. White frost also whitens panel surfaces and
+terminal card fills without changing the chosen backdrop. Both sliders remain
+visible in dark mode: Glass frost adjusts clear-to-smoked tint, preserving the
+existing smoke finish at 100%.
+The Settings/tabs mods own per-layout preference and restoration in `glass.json`;
+do not edit that journal while enabled. Reduced transparency or a failed native
+accessibility query selects opaque fills (checked at most every fifteen seconds).
+In macOS fullscreen, content uses the height normally reserved for window buttons.
+
+In macOS panel workspaces, left/top/bottom/right controls sit on the window-button
+row, moving into the terminal tab bar only in fullscreen. They hide and restore
+docked panels without closing them or changing sizes or placement. Top/bottom
+include the center-only docks. **Terminal only** hides all docked panels;
+**Restore panels** restores the previous visibility. The Tabs mod remembers
+this per layout across restart. Detached floating windows stay independent.
+Settings → Look → **Hide panel buttons** hides the dock and terminal-only controls
+in both locations, preserving panel visibility and the restore snapshot.
+
 For panel workspaces, `no_headers: true` in settings.json (Settings → Look → No Headers)
 hides title rows and their controls in docked and floating panels. Group tabs remain;
 turn the setting off to restore headers and drag handles. This changes presentation
 only and preserves saved panel collapse state.
+
+Dragging an active panel-group tab temporarily reveals a neighboring tab.
+Drop on **Stack Panels** beside its panel title to show both panels together,
+or **New Pane** to detach the dragged tab into its own pane. Dropping on a
+tab label still keeps/reorders tabs. Escape cancels and restores the original
+visible tab; stacking and detaching are saved as undoable workspace changes.
+
+Dragging the only panel in the active tab also temporarily reveals a neighboring
+tab. Drop the panel into that visible stack or elsewhere; Escape restores the
+original tab. Dragging one panel out of a multi-panel stack keeps that tab shown.
+
+The command palette hides unused automatic `<shipped-mod>-edited[-N]` backups.
+Backups already registered in the workspace remain openable. When multiple
+mods share a display title, Open entries distinguish Built-in and Personal
+versions (and identify individual copies when needed); the underlying mod IDs
+and workspace bindings remain unchanged.
+
+## Bundled panel updates
+
+`mod.update` opens Review Panel Updates. Customized bundled panels remain active
+under the same mod/panel IDs. The latest app-provided files are separate under
+`app-provided/mods/`. A later bundled content change offers Keep Mine, manual
+side-by-side review/merge, or Use Update. Keep Mine dismisses that update only;
+a later content change is offered again. Use Update replaces the user version
+and returns the mod to app ownership. Its arguments are `name`, `action`
+(`review`, `keep`, `use`), `version` and `user_version`; use the UI's current
+fingerprints for destructive replacement, which rejects stale reviews or new
+external edits. No automatic `-edited` mod clones are made.
+
+Drag a panel from a stack onto an existing panel-group tab label to add it as
+its own tab. Drop near the outside edges of a pane to insert a separate pane:
+left/right in top and bottom docks, above/below in side docks. The outer top
+and bottom window bands insert at the pointer's horizontal position, so a
+right-hand pane can be moved before the left-hand pane. These moves support undo.
+
+While dragging, the outer dock drop bands span 40px on all four sides,
+center-only top/bottom bands span 96px, and neighboring pane insertion bands
+span up to 48px. Dock guides appear only during the drag.

@@ -9,8 +9,9 @@ or replaces it; put lasting notes about this machine's setup there.
 This folder is **the Herdr app's whole interface, as files**. The Herdr app
 is a desktop app for terminals and coding agents, and it redraws itself from
 these files while it runs: change a layout, a key or a panel here and the
-window follows within a second. Shipped layouts and mods are Herdr's:
-change settings for look, or clone before editing structure/code (see Layouts).
+window follows within a second. Bundled panels become user-owned when edited
+and keep their paths and workspace identities. Shipped layouts still require
+a clone for structure/code changes (see Layouts).
 When someone asks for something ("a sidebar
 of my PRs", "give ctrl+1 back to the shell", "make it warmer", "move the
 agents list to the right"), you do it by editing these files or writing a
@@ -80,6 +81,7 @@ first frame or during GPU recovery it reports an error instead of a PNG.
 | File | What it decides | Applied |
 |---|---|---|
 | `layouts/<name>.json` | the window and its whole look: blocks, theme, fonts, backgrounds, pane frames; one file per layout (`main`, `terminals`, `win98`, any you add) | live |
+| `glass.json` | Settings mod's per-layout Glass preference and restoration journal; let Settings manage it | mod-owned |
 | `keys.json` | what every key does | live |
 | `settings.json` | the person: zoom, sounds, fonts, layout options, worktree directory | live |
 | `mods/<name>/` | panels: small JavaScript programs | live (hot reload) |
@@ -96,6 +98,11 @@ If `shared.json` is invalid, Herdr logs a warning and keeps it as
 `herdr-app check` uses empty shared state in memory and leaves this file untouched.
 
 ## The model: spaces, tabs, terminals
+
+The **Machines** panel (`workspace.open {name:"machines"}`) shows this computer
+and saved remote machines with connection status, space and terminal counts.
+Expand a machine to select or create spaces. Its footer opens Add machine and
+Settings → Machines. It refreshes every five seconds and omits temporary machines.
 
 Every layout shows the same world; a layout may show less, never a
 different one. Each machine keeps its spaces, tabs and splits in its core's
@@ -184,6 +191,33 @@ the highlighted line shows where it will land.
 The shipped tab bars show Files/Changes shortcuts only when the layout contains
 the legacy `panel` and `panel-body` nodes. Local workspaces use their own panels.
 
+**Settings → Mods** lists installed mods, with Toolbox, Context, Rigs and Ticket
+first when installed. Open shows a panel in the current workspace (or as an
+overlay in a regular layout). Layout components are listed without an Open
+action. Refresh rereads this app home; Review panel updates opens the existing
+review flow for customized bundled panels. **In workspace** enables a panel
+with `workspace.open`, or disables all of that mod’s open panel instances in
+one revision-checked `hide_panel` transaction. Disabling preserves panel
+identities, stored data and running work; it does not uninstall a mod. Re-enable
+restores an existing panel identity. These controls apply to panel workspaces;
+layout components and regular layouts do not get a workspace toggle. Discovery
+uses bounded read-only commands and reports read errors without discarding the
+last loaded mod list. Workspace state refreshes while the section is open;
+an unavailable state never appears as disabled. Open it directly with
+`app.settings {section:"mods"}`.
+
+In a Handlr development checkout, `cd handlr && npm run dev:tools` configures
+build status and Rebuild & reopen / Reopen buttons using `mods/rigs` in that
+checkout. The optional Toolbox, Context, Rigs and Ticket source packages live
+under repository-root `mods/`; see `mods/README.md`. From `handlr/`, run
+`npm run mods:install`, then `npm run mods:test` or `npm run mods:check`.
+These commands do not install panels or change layouts. Native builds/checks
+use declarations from `HERDR_APP_HOME` (default `~/.config/herdr-app`).
+`npm run dev:status` compares
+source contents, the installed Dev bundle and running processes. Rebuild once
+to establish tracking for older bundles. Rigs actions run only on an explicit
+click and preserve Core and its terminals; no separate status mod is installed.
+
 `workspace.activate {name?, document?}` creates or selects a separate personal
 layout with a `workspace` document name on its root. Existing layouts stay intact.
 On macOS, panel workspaces use a 22px draggable title bar with native window
@@ -192,6 +226,27 @@ Composition is saved locally in `workspaces/<name>.json`, with a last-good copy;
 it does not change Core's ownership of terminal tabs.
 
 `workspace.inspect` reads `{revision, document, can_undo, can_redo, warning}`.
+It also returns `space` and `workspace`. Pass these as `expected_space` and
+`expected_workspace` on `workspace.import` to reject delayed imports after navigation.
+Settings → Look → **Remember layout per space** defaults off. With it on,
+native panel workspaces save and restore each space's working panel arrangement,
+even with the Layouts panel closed. `workspace.remember {enabled: true | false}`
+sets the preference; `workspace.remember` reads it. Turning it off keeps the
+displayed arrangement and retains associations for re-enabling. New spaces start
+from the current arrangement. This affects panel composition, not terminals,
+tabs, themes or fonts. Local associations live in
+`data/layouts/space-arrangements.json` with a last-good copy; identities use the
+workspace document, permanent machine ID and space ID, so renames keep them.
+The **Layouts** panel (command palette → Open Layouts) saves, applies, explicitly
+updates, renames, duplicates and deletes personal panel arrangements. Enter a
+name before Save, Rename or Duplicate. Presets live in `data/layouts/presets.json`
+with a `.last-good` recovery copy. Working arrangements are independent copies;
+deleting a preset does not change them. Whole-window layouts appear separately
+with Switch and Duplicate actions; bundled layouts remain read-only.
+Snapshots include grouping, selected views, placement, sizes and visibility.
+They omit terminal sessions, props, bindings, storage namespaces, theme and fonts.
+The first version reuses panel identities already registered in the target
+workspace; missing or reassigned panels produce an error without applying.
 `workspace.apply {transaction: {expected_revision, commands}}` validates a full
 draft and persists it before publishing. Commands use stable IDs and an `op`
 field: `new_group`, `new_view`, `register_panel`, `show_panel`, `move_section`,
@@ -220,7 +275,25 @@ window edge, or **Top/Bottom · center** just inside the central column.
 The same edge values work with `new_group`, `move_group`, `resize_zone` and
 `hide_zone`. Center docks are created on first use in older four-zone documents.
 They resize and persist independently of the outer docks.
-Translucent highlights show the receiving area. Escape cancels. Panel headers
+In macOS panel workspaces, the window-button strip has controls to hide/show
+each occupied dock (left, top, bottom, right). In fullscreen the controls move
+into the terminal tab bar. Top/bottom buttons include outer and center-only docks.
+Settings → Look → **Hide panel buttons** hides these controls in both locations
+without changing panel visibility. It defaults off and persists in the mod-owned
+`shared("tabs.hide-panel-buttons")` preference; turn it off to restore the buttons.
+**Terminal only** hides all docked side panels; click **Restore panels** to
+restore exactly the visibility from before, without closing panels or changing
+their sizes, tabs, or placement. A side button exits terminal-only mode and
+changes that side, leaving the others as-is. Detached floating windows remain
+independent. Native dock visibility persists in the workspace document;
+`layout.hide`, `layout.show` and `layout.toggle` on `@workspace/zone/<edge>`
+use the existing `hide_zone` transaction. Opening a panel reveals its dock.
+The Tabs mod owns the restore snapshot and legacy-layout visibility in
+`shared("tabs.dock-visibility")`, per layout (migrated from its
+`dock-visibility` localStorage). Existing native visibility preferences migrate
+once; they are not replayed after panel actions.
+Translucent highlights show the panel's resulting position and size: only its
+share of an occupied dock or stack is shaded. Escape cancels. Panel headers
 show float/redock, expand/restore and close controls on the right on hover.
 Mod-specific controls sit beside the title on the left and appear on hover. Close hides a panel and keeps its data;
 there are no collapse controls. Expand enlarges the current view.
@@ -306,7 +379,21 @@ shows through. It uses a 32 pt header without a line beneath it.
 Personal layouts can also use the shipped `spaces`, `agents`, `tabs`,
 `pane`, `workspace-chrome`, and `workspace-status` mods.
 
-**Herdr's own layouts and mods are read-only.** They are replaced whole
+**Bundled panels have an app-provided version and a user version.** Editing
+`mods/<name>/` makes the active copy user-owned. It stays active across restarts;
+its path, state and panel placement do not change. The latest app-provided files
+live in `app-provided/mods/<name>/`, outside the installed mod list.
+
+When a later app update changes a customized panel, Cmd+Shift+P →
+**Review Panel Updates** (`mod.update`) offers **Keep Mine**, side-by-side
+review/manual merge, and **Use Update**. Save merged text into the user version
+before choosing Keep Mine. Use Update replaces the user files and returns the
+panel to app ownership. Unedited bundled panels update automatically. Only
+actual app-provided content changes produce an update offer; restarting alone
+does not. Ownership and pending decisions are kept in `mod-ownership.json`.
+Do not edit that bookkeeping file. No `-edited` mod copies are generated.
+
+**Herdr's shipped layouts are read-only.** They are replaced whole
 on every start. Use settings.json for look (fonts, sizes, theme, colors,
 sounds), where the layout leaves them unset. Herdr (main) has no look of
 its own, so your settings decide it; Herdr 98 and Terminals bring their own
@@ -332,9 +419,11 @@ refuses an existing destination. It rewrites its own `mods/<name>/` asset
 paths and self-opening overlay names to the new name. Point your layout's
 `content.mod` to the clone to change its code.
 
-If you edit a shipped file anyway, the next start moves it to
-`<name>-edited` (a mod folder or layout JSON; a number is added if taken),
-copies its layout clicks, restores Herdr's version and shows a toast.
+A cloned panel-workspace layout gets its own independent workspace document.
+
+If you edit a shipped layout file anyway, the next start moves it to
+`<name>-edited.json` (a number is added if taken), copies its layout clicks,
+restores the app-provided layout and shows a toast. Bundled mod edits stay in place.
 No-longer-shipped things go if
 untouched, otherwise they stay.
 
@@ -410,6 +499,8 @@ Properties any node can have:
   Windows), the bar draws them with `window.minimize`, `window.maximize`, `window.close`.
   Windows' shipped tab bar and system strip use vector window icons, with a
   restore icon when maximized, rather than font glyphs.
+  In macOS fullscreen, the system button strip disappears and the layout uses
+  the reclaimed height.
 - Root only: `"window_blur": true` blurs what's behind the window where the
   system can (macOS, Windows, some Wayland compositors). Colors with alpha
   then show the desktop through frosted glass: make `background` and
@@ -658,6 +749,11 @@ The tab block says how each pane of the shown tab is wrapped:
   below 1 it also covers what shows through the terminal. A dialog or input
   taking the keyboard doesn't veil the selected pane, and a zoomed tab isn't
   veiled. Clicks go through it.
+
+- Optional `focus_background` replaces `background` for the focused terminal
+  only, e.g. `"focus_background": "#ffffffb3"`. Other terminals and mod panes
+  retain `background`. It accepts the same color, gradient, or image forms;
+  when absent, focus changes only the border as before.
 - `header`: a mod drawn on each pane, one copy per pane, with
   `props().pane` and `props().terminal`. It reads its live facts from
   `panes()` (title, folder, branch, agent status, focused, zoomed, scroll)
@@ -1032,6 +1128,61 @@ What's about the user, never a look:
   Updating, resetting or re-syncing the layout keeps these settings.
 - `zoom` scales the whole app: terminals, mods, the layout's px sizes
   (0.5 to 3; the zoom keys change it). Write sizes as designed at zoom 1.
+- `seamless`: Settings → Look → Seamless hides panel outlines and blends panel layers
+  using transparent `colors.chrome`, `colors.surface`, and `colors.border` overrides.
+  It preserves the app canvas and background colors. Panel shells and title rows
+  use `surface` (rather than the terminal `background`) so their fills become
+  transparent too; keep popup, selection and input colors for their controls.
+  The Settings mod owns this preset and saves previous overrides in `seamless_colors`;
+  turning it off restores them. Theme and appearance changes continue to work.
+- **Settings → Look → Glass** is an opt-in macOS finish for layouts using the
+  bundled tabs panel, including Handlr. It follows the chosen theme, frosts the
+  workspace and terminal backgrounds, keeps text opaque, and uses dense popup fills.
+  Every panel and terminal stays translucent. Terminal card fills stay the same
+  when focused or hovered; focus and hover use the frame border. Frames with
+  an authored focus border reuse its color on hover without changing width. Dark
+  themes use a slightly lifted tint. Light themes use denser white frost
+  (82–87% backdrop opacity at the default) so dark desktop content does not turn them gray.
+  In light mode, **White frost** blends from the earlier clear finish (0%) to
+  white frost (100%, the default), independently of **Glass background**.
+  **Terminal background** independently controls the terminal card’s fill over
+  the window glass: 0% is clear, 100% is solid; glyphs stay opaque. It does not
+  change the backdrop or panel frost. Layouts without a terminal preference
+  retain their existing card material until this control is changed.
+  Terminal background is saved separately for light and dark appearance
+  (`terminal_light`, `terminal_dark`), so adjusting light terminals preserves
+  a preferred dark finish. At 0% the terminal matches the window glass, with no
+  extra card fill. Existing `terminal` values remain the fallback for either
+  appearance until its own value is set.
+  Light glass omits the terminal drop shadow because it paints beneath the
+  transparent card and casts gray through it; dark glass keeps its shadow.
+  All three sliders are saved per layout in the mod-owned `glass.json` journal
+  (`background`, `frost`, `terminal`). All controls stay visible in both appearances;
+  in dark mode, **Glass frost** adjusts smoked tint from clear (0%) to the
+  existing smoked finish (100%).
+  **Glass background** adjusts backdrop
+  strength per layout: 0% uses the base window tint, 100% (the default)
+  adds the former resting-terminal frost so Seamless panel text is easier to read.
+  This percentage is material strength, not window opacity. Rounded terminal
+  frames own the fill (by default 90–98% in light mode and 10–30% in dark mode;
+  Terminal background overrides either range);
+  light panel surfaces also follow White frost. Rectangular terminal fills are transparent
+  so every card keeps rounded corners. Dark terminal cards use soft shadows, including
+  in Seamless mode;
+  disabling Glass restores their prior fills and look.
+  It is per layout; enabling on a bundled layout creates a personal copy named
+  `<layout>-glass` (with a suffix if needed). It never rewrites bundled layouts.
+  Glass and Seamless can be enabled independently or together. Together,
+  Seamless clears panel fills and outlines while Glass keeps dark terminal-card shadows,
+  the frost and stable terminal fills. Disabling either preserves
+  the other; disabling Glass restores
+  prior overrides, preserving independent edits. The Settings and tabs mods own
+  the `glass.json` restoration journal and `settings.glass` shared status; these
+  are not native settings.json keys. Do not edit the journal while Glass is on.
+  The tabs mod refreshes theme/material changes every three seconds and checks
+  macOS reduced transparency at most every fifteen seconds. Reduced transparency
+  or a failed accessibility query selects opaque fills and disables root blur.
+  Other platforms keep the control unavailable until their native UI is tested.
 - `no_headers`: `true` enables Settings → Look → No Headers for panel workspaces.
   Panel title rows and their controls disappear, reclaiming their height; group
   navigation tabs remain. Applies live to docked and floating panels. Turn it off
@@ -1270,9 +1421,9 @@ has 124 programs (agents, editors, runtimes, tools, databases, infra);
   that first tab; checkouts go to
   `<worktrees.directory>/<repo>/<branch>` on the space's machine (default
   `~/.herdr/worktrees`; see settings.json above); the
-  default sidebar nests worktree spaces under their repo's and shows each
-  space's repo, branch, ahead/behind and uncommitted changes). Shipped mods
-  are Herdr's; duplicate with `mod.clone` before editing.
+  `spaces` sidebar nests worktree spaces under their repo's and shows each
+  space's repo, branch, ahead/behind and uncommitted changes). Editing bundled
+  mods makes them user-owned; `mod.clone` creates an additional independent variant.
 
 ### Terminal link handlers
 
@@ -1530,6 +1681,9 @@ All of it is in `herdr.d.ts`. In short:
   Terminal copy/paste and implicit right-click routing follow the focused block.
 - Floating: `placement()` (null unless this copy floats).
 - Act: `run(command, args)`.
+  `await workspaceCommand(name, args)` runs a `workspace.*` command in this mod
+  copy's owning window and returns its reply, rejecting on error. Use context
+  guards from `workspace.inspect` for asynchronous `workspace.import` actions.
 - Overlays: `openOverlay({ mod, props, kind: "dialog" | "popup" | "window", width, height, at, frame })`
   returns an id; the mod gets `props().overlay` and closes itself with
   `closeOverlay(id)`; Esc closes the top dialog or popup. `frame: "none"`
@@ -1622,3 +1776,41 @@ Cmd+Shift+P (the command palette) includes Open entries for installed panels and
 Cmd+P also lists currently placed workspace panels by their display titles; selecting one runs `workspace.reveal {panel}`. It never reopens a closed panel. Use Cmd+Shift+P to open or restore one.
 
 Closing a workspace panel saves its last placement in `closed_panels` in the workspace document. `workspace.open {name}` restores that placement (dock, group/view, order and weights), including after restart; an existing destination is reused. The mod default is used only when no saved placement exists. Explicit `show_panel` placement replaces the saved destination.
+
+Create a Tab Group by dragging a panel's six-dot grip onto the **+ Tab Group**
+target beside another panel title. Cmd+Shift+P → **Create Tab Group…** also
+lets the user choose two open docked panels. Each panel becomes a separate
+tab; other stacked panels retain their views. This uses existing workspace
+transactions, preserves panel identities and state, supports undo, and persists
+across restart. Escape cancels the palette or drag before it is applied.
+
+While dragging a panel-group tab, the neighboring tab is temporarily shown.
+The **Stack Panels** target beside a panel title merges the dragged tab's
+panels into the visible stack; **New Pane** detaches it. Tab labels keep/reorder
+tabs. Escape restores the original selection without saving the preview.
+
+Dragging the only panel in the active tab also temporarily reveals a neighboring
+tab. Drop the panel into that visible stack or elsewhere; Escape restores the
+original tab. Dragging one panel out of a multi-panel stack keeps that tab shown.
+
+Packaged Handlr keeps configuration and personal mods in `~/.config/handlr/`
+(`$XDG_CONFIG_HOME/handlr` when set); Handlr Dev uses `~/.config/handlr-dev/`.
+`HERDR_APP_HOME` overrides the public launcher default. Former Application Support
+homes are migrated with compatibility links so existing running windows keep
+access to the same files. Herdr's own `~/.config/herdr-app/` stays separate.
+
+The command palette hides unused automatic `<shipped-mod>-edited[-N]` backups.
+Backups already registered in the workspace remain openable. When multiple
+mods share a display title, Open entries distinguish Built-in and Personal
+versions (and identify individual copies when needed); the underlying mod IDs
+and workspace bindings remain unchanged.
+
+Drag a panel from a stack onto an existing panel-group tab label to add it as
+its own tab. Drop near the outside edges of a pane to insert a separate pane:
+left/right in top and bottom docks, above/below in side docks. The outer top
+and bottom window bands insert at the pointer's horizontal position, so a
+right-hand pane can be moved before the left-hand pane. These moves support undo.
+
+While dragging, the outer dock drop bands span 40px on all four sides,
+center-only top/bottom bands span 96px, and neighboring pane insertion bands
+span up to 48px. Dock guides appear only during the drag.

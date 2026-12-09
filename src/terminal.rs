@@ -150,6 +150,8 @@ struct ProgramPadding {
 /// What the canvas closures need, shared outside the entity so prepaint can resize.
 struct Grid {
     padding: Option<ProgramPadding>,
+    #[cfg(test)]
+    resize_history: Vec<(u16, u16)>,
     vt: Vt,
     fitted: (u16, u16),
     size_control: bool,
@@ -349,6 +351,8 @@ impl Grid {
         if (cols, rows) == (self.vt.cols, self.vt.rows) && dev == self.vt_cell {
             return false;
         }
+        #[cfg(test)]
+        self.resize_history.push((cols, rows));
         self.vt_cell = dev;
         self.vt.resize(cols, rows, dev.0, dev.1);
         true
@@ -414,6 +418,8 @@ impl TerminalView {
             sending: Vec::new(),
             grid: Rc::new(RefCell::new(Grid {
                 padding: None,
+                #[cfg(test)]
+                resize_history: Vec::new(),
                 vt: Vt::new(size_hint.0.max(2), size_hint.1.max(1)),
                 fitted: (size_hint.0.max(2), size_hint.1.max(1)),
                 size_control: core.supports_size_control(),
@@ -627,6 +633,11 @@ impl TerminalView {
             self.title = shown.into_owned();
             cx.emit(TerminalEvent::TitleChanged);
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn take_resize_history(&self) -> Vec<(u16, u16)> {
+        std::mem::take(&mut self.grid.borrow_mut().resize_history)
     }
 
     #[cfg(test)]

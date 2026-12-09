@@ -8,6 +8,8 @@ use std::path::PathBuf;
 pub mod drag;
 #[path = "workspace/floating.rs"]
 pub mod floating;
+#[path = "workspace/spaces.rs"]
+pub mod spaces;
 
 pub const PREFIX: &str = "@workspace/";
 pub const HEADER: &str = "@workspace/header/";
@@ -172,7 +174,7 @@ pub fn group_node_with_headers(
                 }
             };
             let embedded = embedded_header_with(panel, headers) && !section.collapsed;
-            sections.push(json!({"id":section.id, "type":"column", "resizable":false,"background":"background",
+            sections.push(json!({"id":section.id, "type":"column", "resizable":false,"background":"surface",
                 "radius":10,"border":if embedded {Value::Null} else {json!({"width":1,"color":"border"})},
                 "size": if section.collapsed { json!({"px":SECTION_HEADER_HEIGHT}) } else { json!({"weight":section.weight}) },
                 "min":if section.collapsed {SECTION_HEADER_HEIGHT} else {SECTION_HEADER_HEIGHT+section.min_extent},
@@ -230,9 +232,17 @@ pub fn project_with_headers(
             }
         }
     }
+    // The file describes the window root before docking wraps its center.
+    // Keep its existing look and native blur on the displayed root as well:
+    // Settings and apply_blur read that root, not the nested terminal center.
+    let inherit_look = |mut root: Node| {
+        root.look = center.look.clone();
+        root.window_blur = center.window_blur;
+        root
+    };
     if let Some(id) = &document.maximized_group_id {
         return node(json!({"id":format!("{PREFIX}root"),"type":"column","background":"canvas","padding":PANEL_GAP,
-            "children":[group_node_with_headers(document,id,headers)?]}));
+            "children":[group_node_with_headers(document,id,headers)?]})).map(inherit_look);
     }
     let mut zones = std::collections::BTreeMap::new();
     for zone in &document.zones {
@@ -268,7 +278,7 @@ pub fn project_with_headers(
                         "children":[zones[&Edge::TopCenter],center,zones[&Edge::BottomCenter]]},
                     zones[&Edge::Right]]},
             zones[&Edge::Bottom]]}),
-    )
+    ).map(inherit_look)
 }
 
 pub fn default_center() -> Node {

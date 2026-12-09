@@ -1,8 +1,10 @@
 // App-owned settings mod. Writes changes immediately; no Save step.
 
 import { View, div, svg, image } from "gpui-kit";
-import { v_flex, h_flex, Scrollbar, InputState, Input, Popup } from "gpui-base";
-import { hc, exec, run, theme, themes, fonts, updates, telemetry, settings, layout, layoutOptions, unavailableLayoutOptions, layouts, shared, appHome, readTextFile, writeTextFile, playSound, props, closeOverlay, notify, window } from "herdr";
+import { v_flex, h_flex, Scrollbar, InputState, Input, Popup, SliderState, Slider, SliderTrack, SliderIndicator, SliderThumb } from "gpui-base";
+import { hc, exec, layout, layoutOptions, unavailableLayoutOptions, run, theme, themes, fonts, updates, telemetry, settings, layouts, shared, setShared, appHome, readTextFile, writeTextFile, playSound, props, closeOverlay, notify, window } from "herdr";
+import { readMods, modCommand, modPanels } from "./mods.js";
+import { glassEnabled, glassSupported, glassBackground, glassFrost, glassTerminal, setGlassFinish, setGlass, startGlass } from "./glass.js";
 
 const I = (name) => `frame/settings/${name}.svg`;
 
@@ -10,6 +12,7 @@ const SECTIONS = [
   { id: "look", title: "Look", icon: "palette" },
   ...(window()?.platform === "macos" ? [{ id: "keyboard", title: "Keyboard", icon: "keyboard" }] : []),
   { id: "machines", title: "Machines", icon: "server" },
+  { id: "mods", title: "Mods", icon: "mods" },
   { id: "alerts", title: "Alerts", icon: "bell" },
   { id: "updates", title: "Updates", icon: "refresh" },
   { id: "privacy", title: "Privacy", icon: "shield" },
@@ -26,8 +29,60 @@ const APPEARANCES = [
 const DEFAULT_FONT = "JetBrains Mono";
 const DEFAULT_UI_FONT = "Geist";
 
+// Keep the app canvas intact; only panel layers and outlines become transparent.
+// Theme/appearance changes still apply. Keep custom colors for restoration.
+function toggleSeamless(person) {
+  const keys = ["chrome", "surface", "border"];
+  person.colors ??= {};
+  if (!person.seamless) {
+    person.seamless_colors = Object.fromEntries(keys.filter(key => Object.hasOwn(person.colors, key)).map(key => [key, person.colors[key]]));
+    for (const key of keys) person.colors[key] = "#00000000";
+    person.seamless = true;
+  } else {
+    // The earlier preset also cleared canvas. Restore it when disabling that
+    // version so existing settings do not retain its transparent app background.
+    if (person.colors.canvas === "#00000000") {
+      if (Object.hasOwn(person.seamless_colors ?? {}, "canvas")) person.colors.canvas = person.seamless_colors.canvas;
+      else delete person.colors.canvas;
+    }
+    for (const key of keys) {
+      // Preserve colors edited independently while the preset was enabled.
+      if (person.colors[key] !== "#00000000") continue;
+      if (Object.hasOwn(person.seamless_colors ?? {}, key)) person.colors[key] = person.seamless_colors[key];
+      else delete person.colors[key];
+    }
+    delete person.seamless;
+    delete person.seamless_colors;
+    if (!Object.keys(person.colors).length) delete person.colors;
+  }
+}
+
 export default class Settings extends View {
   init(_props, cx) {
+    startGlass(cx);
+    this.glassSliders = {};
+    this.glassWrites = new Map();
+    for (const [key, read] of [["background", glassBackground], ["frost", glassFrost], ["terminal", glassTerminal]]) {
+      const state = this.glassSliders[key] = SliderState.new({ min: 0, max: 100, step: 1, value: read() });
+      state.on("change", (_value, cx) => {
+        if (this.glassSeeding) return;
+        const name = String(shared("layout") ?? "main");
+        const savedKey = key === "terminal" ? (settings().dark ? "terminal_dark" : "terminal_light") : key;
+        const job = { values: { ...this.glassWrites.get(name)?.values, [savedKey]: state.value() } };
+        this.glassWrites.set(name, job);
+        cx.notify();
+        // Coalesce changed controls per layout without pinning untouched defaults.
+        cx.timer.after(200, cx => {
+          if (this.glassWrites.get(name) !== job) return;
+          cx.spawn(async cx => {
+            try { await setGlassFinish(job.values, name); }
+            catch (error) { notify({ title: "Glass was not changed", body: String(error?.message ?? error), level: "error" }); }
+            finally { if (this.glassWrites.get(name) === job) this.glassWrites.delete(name); cx.notify(); }
+            cx.notify();
+          });
+        });
+      });
+    }
     const asked = props()?.section;
     this.section = SECTIONS.some((s) => s.id === asked) ? asked : "look";
     this.picking = null; // "font" | "ui_font" | "wsl" while its list is open
@@ -57,11 +112,19 @@ export default class Settings extends View {
     this.machineNotice = null;
     this.wslDistros = [];
     this.wslListError = null;
+    this.modList = null;
+    this.modLoading = false;
+    this.modError = null;
+    this.modWorkspace = null;
+    this.modWorkspaceError = null;
+    this.modWorkspaceLoading = false;
+    this.modBusy = false;
     this.handle = cx.focus_handle();
     this.handle.focus();
     cx.spawn(async (cx) => {
       await this.load();
       if (this.section === "machines") await this.loadMachines();
+      if (this.section === "mods") await this.loadMods();
       cx.notify();
     });
     // After "Check now": follow the look (the answer comes from the app), then
@@ -73,6 +136,10 @@ export default class Settings extends View {
       cx.notify();
     });
     cx.timer.every(3000, (cx) => {
+      if (this.section === "mods") {
+        cx.spawn(async cx => { await this.loadModWorkspace(); cx.notify(); });
+        return;
+      }
       if (this.section !== "machines") return;
       cx.spawn(async (cx) => {
         await this.loadMachines();
@@ -157,6 +224,47 @@ export default class Settings extends View {
 
   close() {
     closeOverlay(props().overlay);
+  }
+
+  appearancePreset(glass, cx) {
+    if (this.appearanceBusy) return;
+    this.appearanceBusy = true;
+    cx.spawn(async cx => {
+      try {
+        if (glass) await setGlass(!glassEnabled());
+        else {
+          const failed = await this.save(toggleSeamless);
+          if (failed) throw new Error(failed.title);
+          // Both presets can be active: Glass supplies the frost/focus fill,
+          // while Seamless clears panel layers and outlines.
+          if (glassEnabled()) await setGlass(true);
+        }
+      } catch (error) {
+        notify({ title: "Appearance was not changed", body: String(error?.message ?? error), level: "error" });
+      } finally { this.appearanceBusy = false; cx.notify(); }
+    });
+  }
+
+  glassBackgroundControl(t, key = "background") {
+    // Re-seed when switching layouts; each layout keeps its own strength.
+    const name = shared("layout");
+    const stateKey = JSON.stringify([name, settings().dark, glassBackground(), glassFrost(), glassTerminal()]);
+    if (this.glassSliderLayout !== stateKey && !this.glassWrites.has(String(name))) {
+      this.glassSliderLayout = stateKey;
+      this.glassSeeding = true;
+      this.glassSliders.background.set_value(glassBackground());
+      this.glassSliders.frost.set_value(glassFrost());
+      this.glassSliders.terminal.set_value(glassTerminal());
+      this.glassSeeding = false;
+    }
+    const state = this.glassSliders[key];
+    return h_flex().gap(10).items_center()
+      .child(Slider.new(state).w(150).h(28)
+        .child(SliderTrack.new(state).relative().w_full().h_full().flex().items_center()
+          .child(SliderIndicator.new(state).relative().w_full().h(4).rounded(2).bg(t.border)
+            .range_style(s => s.top(0).bottom(0).bg(t.accent).rounded(2))
+            .child(SliderThumb.new(state).top(-5).ml(-7).size(14).rounded(7).bg(t.accent)))))
+      .child(div().w(36).text_size(12).text_color(t.muted).child(`${Math.round(state.value())}%`));
   }
 
   // Pieces ---------------------------------------------------------------
@@ -266,6 +374,105 @@ export default class Settings extends View {
       .when(on, (el) => el.justify_end())
       .on_click(onClick)
       .child(div().w(16).h(16).rounded(8).bg(on ? t.accent_foreground : t.muted));
+  }
+
+  // Mods -----------------------------------------------------------------
+
+  async loadMods() {
+    if (this.modLoading) return;
+    this.modLoading = true;
+    try {
+      this.modList = await readMods({ home: appHome(), platform: window()?.platform, exec, readTextFile });
+      this.modError = null;
+      await this.loadModWorkspace();
+    } catch (error) { this.modError = String(error?.message ?? error); }
+    finally { this.modLoading = false; }
+  }
+
+  async loadModWorkspace() {
+    const name = layout()?.workspace;
+    if (!name) { this.modWorkspace = null; this.modWorkspaceError = null; return; }
+    if (this.modWorkspaceLoading || this.modBusy) return;
+    this.modWorkspaceLoading = true;
+    try {
+      const snapshot = await modCommand(exec, "workspace.inspect");
+      if (!Number.isSafeInteger(snapshot.revision) || !snapshot.document?.panels || !Array.isArray(snapshot.document.groups)) throw new Error("The workspace could not be read.");
+      if (layout()?.workspace !== name) return;
+      this.modWorkspace = { name, ...snapshot };
+      this.modWorkspaceError = null;
+    } catch (error) { this.modWorkspace = null; this.modWorkspaceError = String(error?.message ?? error); }
+    finally { this.modWorkspaceLoading = false; }
+  }
+
+  setModEnabled(mod, enabled, cx) {
+    if (this.modBusy || this.modWorkspaceLoading || !mod.panel || !this.modWorkspace || this.modWorkspace.name !== layout()?.workspace) return;
+    const name = this.modWorkspace.name;
+    this.modBusy = true;
+    cx.spawn(async cx => {
+      try {
+        // Read a fresh revision: concurrent drags/edits must reject stale changes.
+        const snapshot = await modCommand(exec, "workspace.inspect");
+        if (layout()?.workspace !== name) throw new Error("The workspace changed. Refresh and try again.");
+        const ids = modPanels(snapshot.document, mod.id);
+        if (enabled) await modCommand(exec, "workspace.open", { name: mod.id });
+        else if (ids.length) await modCommand(exec, "workspace.apply", { transaction: {
+          expected_revision: snapshot.revision, commands: ids.map(panel_id => ({ op: "hide_panel", panel_id })),
+        } });
+        this.modWorkspaceError = null;
+      } catch (error) { this.modWorkspaceError = String(error?.message ?? error); }
+      finally {
+        this.modBusy = false;
+        // Do not claim a failed change succeeded; refresh the actual membership.
+        const actionError = this.modWorkspaceError;
+        await this.loadModWorkspace();
+        if (actionError) this.modWorkspaceError = actionError;
+        cx.notify();
+      }
+    });
+    cx.notify();
+  }
+
+  openMod(mod) {
+    if (!mod.openable) return;
+    closeOverlay(props()?.overlay);
+    run(mod.panel && layout()?.workspace ? "workspace.open" : "mod.open", { name: mod.id });
+  }
+
+  mods(t) {
+    const list = this.modList ?? [];
+    const body = v_flex().w_full()
+      .child(this.heading(t, "Mods"))
+      .child(div().pb(16).text_size(13).line_height("19px").text_color(t.dim).child("Manage installed panels and extensions. In workspace shows or hides a panel while keeping its data and running work."))
+      .child(h_flex().gap(8).pb(14)
+        .child(this.button(t, "st-mod-refresh", this.modLoading ? "Refreshing…" : "Refresh", (_e, cx) => {
+          cx.spawn(async cx => { await this.loadMods(); cx.notify(); });
+          cx.notify();
+        }))
+        .child(this.button(t, "st-mod-updates", "Review panel updates", () => run("mod.update"))));
+    if (this.modError) body.child(div().pb(12).text_size(12.5).text_color(t.blocked).child(`Could not refresh mods: ${this.modError}${this.modList ? " Showing the last loaded list." : ""}`));
+    if (this.modWorkspaceError) body.child(div().pb(12).text_size(12.5).text_color(t.blocked).child(this.modWorkspaceError));
+    if (!layout()?.workspace) body.child(div().pb(12).text_size(12.5).text_color(t.dim).child("Choose a panel workspace to enable or disable panels here. Open is available in regular layouts."));
+    if (this.modList === null) return body.child(div().py(14).text_size(13).text_color(t.dim).child(this.modLoading ? "Reading installed mods…" : "The mod list is unavailable. Try Refresh."));
+    if (!list.length) return body.child(div().py(14).text_size(13).text_color(t.dim).child("No mods are installed in this app home."));
+    body.child(div().pb(8).text_size(12).text_color(t.dim).child(`${list.length} installed`));
+    for (const [title, group] of [["Handlr mods", list.filter(mod => mod.handlr)], ["Other installed mods", list.filter(mod => !mod.handlr)]]) {
+      if (!group.length) continue;
+      body.child(this.heading(t, title));
+      for (const mod of group) {
+        const control = h_flex().gap(8).items_center()
+          .when(mod.panel && Boolean(this.modWorkspace) && this.modWorkspace.name === layout()?.workspace, el => {
+            const on = modPanels(this.modWorkspace.document, mod.id).length > 0;
+            return el.child(v_flex().gap(4).items_center().opacity(this.modBusy ? 0.5 : 1)
+              .child(div().text_size(11).text_color(t.dim).child("In workspace"))
+              .child(this.toggle(t, `st-mod-enabled-${mod.id}`, on, (_e, cx) => this.setModEnabled(mod, !on, cx))));
+          })
+          .when(mod.pending, el => el.child(this.button(t, `st-mod-review-${mod.id}`, "Review update", () => run("mod.update", { name: mod.id }))))
+          .when(mod.openable, el => el.child(this.button(t, `st-mod-open-${mod.id}`, "Open", () => this.openMod(mod))));
+        body.child(this.row(t, mod.title, `${mod.about} · ${mod.kind} · ${mod.id}`, control));
+        if (mod.error) body.child(div().py(6).text_size(12).text_color(t.blocked).child(mod.error));
+      }
+    }
+    return body;
   }
 
   // Look -----------------------------------------------------------------
@@ -664,6 +871,23 @@ export default class Settings extends View {
       .w_full()
       .gap(26)
       .child(this.layoutPicker(t, cx))
+      .child(this.row(t, "Remember layout per space", "Automatically save and restore each space’s panel arrangement. Applies to panel workspaces.",
+        this.toggle(t, "st-remember-per-space", Boolean(shared("layouts.remember-per-space")), () => run("workspace.remember", { enabled: !shared("layouts.remember-per-space") }))))
+      .child(this.row(t, "Hide panel buttons", "Hide dock and terminal-only buttons in the window bar and fullscreen tab bar.",
+        this.toggle(t, "st-hide-panel-buttons", Boolean(shared("tabs.hide-panel-buttons")), () => setShared("tabs.hide-panel-buttons", !shared("tabs.hide-panel-buttons")))))
+      .child(this.row(t, "Seamless", "Remove panel outlines and blend panels into the app background. Works with Glass.",
+        this.toggle(t, "st-seamless", Boolean(p.seamless), (_e, cx) => this.appearancePreset(false, cx))))
+      .child(this.row(t, "Glass", glassSupported()
+        ? "Frost every pane with a readable backdrop and border focus cues. Works with Seamless; reduced transparency uses opaque surfaces."
+        : "Available on macOS in layouts using the bundled tabs panel.",
+        this.toggle(t, "st-glass", glassEnabled(), (_e, cx) => {
+          if (glassSupported() || glassEnabled()) this.appearancePreset(true, cx);
+        })))
+      .when(glassEnabled(), el => el.child(this.row(t, s.dark ? "Glass frost" : "White frost", s.dark
+        ? "Clear glass at 0%; smoked frost at 100%. Saved for this layout."
+        : "Clear glass at 0%; translucent white frost at 100%. Saved for this layout.", this.glassBackgroundControl(t, "frost"))))
+      .when(glassEnabled(), el => el.child(this.row(t, "Glass background", "Lighter at 0%; resting-terminal frost at 100%. Saved for this layout.", this.glassBackgroundControl(t))))
+      .when(glassEnabled(), el => el.child(this.row(t, "Terminal background", "0% matches the window glass; 100% is solid. Saved separately for light and dark appearance.", this.glassBackgroundControl(t, "terminal"))))
       .child(this.group(t, "Panel headers", [this.row(t, "No Headers", "Hide panel title rows. Turn off to restore panel controls and drag handles.",
         this.toggle(t, "st-no-headers", Boolean(p.no_headers), (_e, cx) => this.change(q => { q.no_headers = !q.no_headers; }, cx)))]))
       .child(this.group(t, "Theme", [
@@ -1182,6 +1406,7 @@ export default class Settings extends View {
               this.machineEdit = null;
               this.handle.focus();
               if (s.id === "machines") cx.spawn(async (cx) => { await this.loadMachines(); cx.notify(); });
+              if (s.id === "mods") cx.spawn(async (cx) => { await this.loadMods(); cx.notify(); });
               cx.notify();
             })
             .child(svg(I(s.icon)).size(15).text_color(on ? t.accent : t.dim))
@@ -1258,6 +1483,8 @@ export default class Settings extends View {
                         ? this.keyboard(t)
                       : this.section === "machines"
                         ? this.machines(t)
+                      : this.section === "mods"
+                        ? this.mods(t)
                       : this.section === "alerts"
                         ? this.alerts(t)
                         : this.section === "privacy"

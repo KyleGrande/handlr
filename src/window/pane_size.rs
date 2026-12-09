@@ -1,4 +1,4 @@
-//! Geometry for panes that aren't drawn: programs starting, and tabs that are hidden.
+//! Geometry for panes that aren't drawn: startup, hidden tabs, and drop previews.
 //! Layout metrics are shared with the renderer; normal resize still handles pixel rounding.
 
 use super::*;
@@ -37,6 +37,14 @@ impl<'a> TabFrame<'a> {
         } else {
             self.style.border.as_ref()
         }
+    }
+}
+
+pub(super) fn frame_background<'a>(frame: &'a PaneFrame, pane: &Node, focused: bool) -> Option<&'a crate::layout::Background> {
+    if focused && pane.terminal().is_some() {
+        frame.focus_background.as_ref().or(frame.background.as_ref())
+    } else {
+        frame.background.as_ref()
     }
 }
 
@@ -108,14 +116,14 @@ fn shares(children: &[&Node], available: f32, zoom: f32) -> Vec<f32> {
     sizes
 }
 
-fn block_bounds(n: &Node, bounds: Bounds<Pixels>, target: &str, frame: Option<&PaneFrame>, focused: &HashSet<String>, zoom: f32) -> Option<Bounds<Pixels>> {
+pub(super) fn block_bounds(n: &Node, bounds: Bounds<Pixels>, target: &str, frame: Option<&PaneFrame>, focused: &HashSet<String>, zoom: f32) -> Option<Bounds<Pixels>> {
     if n.hidden { return None; }
     let border = node_border(n, focused.contains(&n.id)).map_or(0.0, |line| line.width) * zoom;
     let mut origin = bounds.origin + point(px(border), px(border));
     let size = inset(bounds.size, 2.0 * border, 2.0 * border);
-    if n.content().is_some() {
-        return (n.id == target).then_some(Bounds::new(origin, size));
-    }
+    // The renderer measures the padding box for containers as well as blocks.
+    if n.id == target { return Some(Bounds::new(origin, size)); }
+    if n.content().is_some() { return None; }
     let (y, x) = padding(n);
     origin += point(px(x * zoom), px(y * zoom));
     let size = content_size(n, bounds.size, focused.contains(&n.id), zoom);
@@ -313,5 +321,38 @@ impl AppWindow {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod focus_background_tests {
+    use super::frame_background;
+    use crate::layout::{Node, PaneFrame};
+    use serde_json::json;
+
+    #[test]
+    fn focused_fill_follows_terminal_focus_and_never_highlights_mod_panes() {
+        let frame: PaneFrame = serde_json::from_value(json!({
+            "background":"surface", "focus_background":"#ffffffb3"
+        })).unwrap();
+        let terminal: Node = serde_json::from_value(json!({"id":"terminal","type":"block","content":{"terminal":"t1"}})).unwrap();
+        let other: Node = serde_json::from_value(json!({"id":"other","type":"block","content":{"terminal":"t2"}})).unwrap();
+        let panel: Node = serde_json::from_value(json!({"id":"panel","type":"block","content":{"mod":"files"}})).unwrap();
+        assert_eq!(frame_background(&frame, &terminal, true), frame.focus_background.as_ref());
+        assert_eq!(frame_background(&frame, &other, false), frame.background.as_ref());
+        assert_eq!(frame_background(&frame, &terminal, false), frame.background.as_ref());
+        assert_eq!(frame_background(&frame, &other, true), frame.focus_background.as_ref());
+        assert_eq!(frame_background(&frame, &panel, true), frame.background.as_ref());
+    }
+
+    #[test]
+    fn legacy_frames_keep_their_background_and_serialize_without_new_fields() {
+        let legacy = json!({"background":"surface","focus":{"width":1.0,"color":"accent"}});
+        let frame: PaneFrame = serde_json::from_value(legacy.clone()).unwrap();
+        let terminal: Node = serde_json::from_value(json!({"id":"terminal","type":"block","content":{"terminal":"t1"}})).unwrap();
+        for focused in [false, true] {
+            assert_eq!(frame_background(&frame, &terminal, focused), frame.background.as_ref());
+        }
+        assert_eq!(serde_json::to_value(frame).unwrap(), legacy);
     }
 }
