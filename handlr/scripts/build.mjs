@@ -79,7 +79,7 @@ await writeFile(new URL('../prototype/workspaces/panel-workspace-native.json',im
 // Keep the native workspace's center layout available independently of packaging.
 const main = JSON.parse(await readFile(new URL('../../defaults/layouts/main.json', import.meta.url), 'utf8'));
 const find = (node, id) => node.id === id ? node : (node.children ?? []).map(child => find(child, id)).find(Boolean);
-const tabs = structuredClone(find(main, 'tabs')); tabs.id = '@workspace/tabs';
+const tabs = structuredClone(find(main, 'tabs')); tabs.id = '@workspace/tabs'; tabs.content = { mod: 'tabs' };
 const body = structuredClone(find(main, 'sheet')); body.id = '@workspace/terminal-body';
 body.children = [structuredClone(find(main, 'main'))]; body.children[0].id = '@workspace/active-tab';
 const nativeLayout = {

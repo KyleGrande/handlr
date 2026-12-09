@@ -390,7 +390,7 @@ fn workspace_palette_open(cx: &mut gpui::TestAppContext) {
         let mut personal = this.folders["sample-panel"].clone();
         personal.hint.title = Some("Files".into());
         this.folders.insert("sample-personal".into(), personal);
-        let mut backup = this.folders["files"].clone();
+        let backup = this.folders["files"].clone();
         this.folders.insert("files-edited-12".into(), backup);
         let entries = this.panel_palette_entries();
         assert!(!entries.iter().any(|e| e["args"]["name"] == "files-edited-12"));

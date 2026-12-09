@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { collapseActions, find } from '../prototype/mods/workspace-prototype/actions.js';
+import { collapseActions, find } from '../../mods/workspace-prototype/actions.js';
 
 const fresh = async () => JSON.parse(await readFile(new URL('../prototype/layouts/panel-workspace-prototype.json', import.meta.url)));
 function apply(root, commands) {
@@ -34,7 +34,7 @@ test('native layout uses the shipped terminal center and a matching workspace do
   const document = await load(`../prototype/workspaces/${native.workspace}.json`);
   assert.equal(document.version, 1);
   const expectedTabs = structuredClone(find(main, 'tabs'));
-  expectedTabs.id = '@workspace/tabs';
+  expectedTabs.id = '@workspace/tabs'; expectedTabs.content = { mod: 'tabs' };
   const expectedBody = structuredClone(find(main, 'sheet'));
   expectedBody.id = '@workspace/terminal-body';
   expectedBody.children = [structuredClone(find(main, 'main'))];

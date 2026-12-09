@@ -289,6 +289,8 @@ pub fn default_center() -> Node {
     let layout: Node = serde_json::from_value(main.clone()).expect("shipped main layout is valid");
     let mut tabs = layout.find("tabs").expect("shipped tab bar").clone();
     tabs.id = format!("{PREFIX}tabs");
+    // Handlr workspaces retain their dock controls and glass controller.
+    tabs.kind = crate::layout::Kind::Block { content: Content::Mod { name: "tabs".into(), props: Value::Null } };
     let mut terminal = layout.find("main").expect("shipped active tab").clone();
     terminal.id = format!("{PREFIX}active-tab");
     let mut body = serde_json::to_value(layout.find("sheet").expect("shipped terminal sheet"))

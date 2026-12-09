@@ -189,7 +189,8 @@ the highlighted line shows where it will land.
 ## Local panel workspaces (opt-in development feature)
 
 The shipped tab bars show Files/Changes shortcuts only when the layout contains
-the legacy `panel` and `panel-body` nodes. Local workspaces use their own panels.
+the legacy `panel` and `panel-body` nodes. Local workspaces use their own panels and the Handlr `tabs` bar for dock and glass controls.
+The default `sheet-tabs` bar also keeps the saved glass appearance active.
 
 **Settings → Mods** lists installed mods, with Toolbox, Context, Rigs and Ticket
 first when installed. Open shows a panel in the current workspace (or as an
@@ -1814,3 +1815,10 @@ right-hand pane can be moved before the left-hand pane. These moves support undo
 While dragging, the outer dock drop bands span 40px on all four sides,
 center-only top/bottom bands span 96px, and neighboring pane insertion bands
 span up to 48px. Dock guides appear only during the drag.
+
+
+For Handlr source development, bundled mod code lives in the repository's
+`mods/<name>/` directories, selected by `mods/bundled.txt`; internal UI source
+lives in `mods/frame/`. These repository paths do not change the app home's
+installed `mods/` and `frame/` paths. Optional tool packages remain separate
+from the embedded bundle; preserve installed customization/update ownership.

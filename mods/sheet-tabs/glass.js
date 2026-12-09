@@ -36,7 +36,7 @@ export function glassTerminal(name = shared("layout")) {
 }
 
 export function glassSupported() {
-  const tabs = node => node?.content?.mod === "tabs" || (node?.children ?? []).some(tabs);
+  const tabs = node => ["tabs", "sheet-tabs"].includes(node?.content?.mod) || (node?.children ?? []).some(tabs);
   return window()?.platform === "macos" && tabs(layout());
 }
 

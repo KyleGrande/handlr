@@ -298,7 +298,7 @@ fn workspace_terminals_use_the_shipped_app_presentation() {
     let center = workspace::default_center();
     let tabs = center.find("@workspace/tabs").unwrap();
     let terminal = center.find("@workspace/active-tab").unwrap();
-    assert_eq!(tabs.content(), main.find("tabs").unwrap().content());
+    assert!(matches!(tabs.content(), Some(layout::Content::Mod { name, .. }) if name == "tabs"));
     assert_eq!(tabs.size, main.find("tabs").unwrap().size);
     assert!(matches!(terminal.content(), Some(layout::Content::Context { .. })));
     assert_eq!(terminal.content(), main.find("main").unwrap().content());
