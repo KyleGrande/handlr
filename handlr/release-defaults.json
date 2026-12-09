@@ -1,0 +1,18 @@
+{
+  "default_enabled_panels": [
+    "spaces",
+    "agents",
+    "files",
+    "changes",
+    "layouts",
+    "machines"
+  ],
+  "optional_tools": [
+    "context",
+    "toolbox",
+    "rigs",
+    "ticket"
+  ],
+  "default_layout": "Handlr",
+  "core_session": "own"
+}

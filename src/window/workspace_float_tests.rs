@@ -24,7 +24,7 @@ fn workspace_native_float(cx: &mut gpui::TestAppContext) {
         this.folders
             .retain(|name, _| matches!(name.as_str(), "files" | "prompt"));
         let doc = panel_workspace::Store::import(include_str!(
-            "../../handlr/prototype/workspaces/panel-workspace-native.json"
+            "../../handlr/tests/fixtures/workspace-full.json"
         ))
         .unwrap();
         let mut session =
@@ -132,7 +132,7 @@ fn workspace_native_float(cx: &mut gpui::TestAppContext) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.draw(cx).clear(cx);
         window.dispatch_action(
-            Box::new(gpui_shell::action::ShellAction::new("tab.close")),
+            Box::new(herdr_shell::action::ShellAction::new("tab.close")),
             cx,
         );
     })
