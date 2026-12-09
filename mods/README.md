@@ -12,8 +12,6 @@ lockfiles, build scripts, tests and runtime storage contracts.
 - `frame/settings/` owns Settings, Glass and Seamless; `frame/palette/`,
   `frame/mod-updates/`, `frame/welcome/`, `frame/feedback/` and `frame/whatsnew/`
   are the other internal UI mods.
-- `workspace-prototype/` is the earlier fixed-layout demo, not the native
-  workspace engine and not an app-provided package.
 
 `build.rs` embeds only the listed bundled mods and `frame/`; it does not scan
 all of this directory into the app. Installed identities and paths remain
@@ -118,3 +116,17 @@ or restarted; live UI and Core lifecycle acceptance were not rerun.
 To retain the imported commit ancestry when integrating this branch, use a
 merge commit. Squashing the import discards the original histories from the
 destination branch.
+
+## Mod settings
+
+Settings → Mods opens a detail page when a mod is clicked. A mod may declare
+`settings` in its own `mod.json`: each item has `id`, `title`, `type` (`toggle`
+or `action`) and an optional `description`. Toggles use a `shared` key or a
+`setting` in settings.json, with optional `default`, `on` and `off` values.
+Command-backed controls use `command`, static `args` and an optional `argument`
+for the toggled value. The Settings mod interprets this metadata using existing
+APIs; the native host does not introduce a new settings schema.
+
+Layouts owns arrangement preferences, Machines owns Core-session preferences,
+and Tabs owns its window-bar controls. App-wide appearance lives under Handlr.
+Panels enabled by default can still be hidden; they are not mandatory.

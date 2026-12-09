@@ -9,8 +9,7 @@ sharing artifacts, not files the app requires to load a mod. A layout's root
 
 | Component | Recipe and screenshot | Runtime files |
 | --- | --- | --- |
-| Native panel workspace | `prototype/RECIPE.md`, `prototype/preview.png` | `prototype/layouts/panel-workspace-native.json`, matching SVG, `prototype/workspaces/panel-workspace-native.json` |
-| Earlier fixed-layout demo | Covered by the workspace recipe; its own Settings SVG | `prototype/layouts/panel-workspace-prototype.json`, matching SVG, `../mods/workspace-prototype/{main.js,actions.js,mod.json}` |
+| Native panel workspace | `workspace/RECIPE.md`, `workspace/layouts/panel-workspace-native.svg` | `workspace/layouts/panel-workspace-native.json`, matching SVG, `workspace/workspaces/panel-workspace-native.json` |
 | Context | `mods/context` package: `RECIPE.md`, `preview.png` | Build/installer emits `main.js`, `mod.json`, `context.svg`, `native/`, `src/`; configured CLI, launcher and guide are also required |
 | Toolbox | `mods/toolbox` package: `RECIPE.md`, `preview.png` | Build emits `dist/mods/toolbox/` and companion `toolbox-tabs/`, including JS, manifests, SVG and setup guide |
 | Rigs | `mods/rigs` package: `RECIPE.md`, `preview.png` | `mods/rigs/{main.js,setup.js,mod.json,AGENTS.md}` plus installed Node/CLI checkout paths |
@@ -27,10 +26,11 @@ Bundled panel sources, including Machines and Layouts, live directly under
 (Settings, Palette and the other app screens) live under `mods/frame/`.
 Installed paths and panel identities stay unchanged. These source packages
 use the host guide/API contract and need no separate gallery recipe.
-The optional Context/Toolbox/Rigs/Ticket packages and the legacy prototype
-are not included merely because their sources share `mods/`.
+The optional Context/Toolbox/Rigs/Ticket packages are not included merely because their sources share `mods/`.
 
-`npm run build` regenerates the prototype layouts and native workspace document.
+`npm run build` regenerates the production terminal-center layout. The authored
+workspace defaults live under `handlr/workspace/`; rich compositions used only
+by native tests live under `handlr/tests/fixtures/`.
 The macOS portable packager reads the native layout rather than defining a
 second center layout in its own code. It filters to bundled panels and seeds
 missing layout/document/Settings-preview files. Optional external mods are not

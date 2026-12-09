@@ -13,7 +13,7 @@ const mods = {
   rigs: { build: ['build', 'build:mod'], native: ['mods/rigs'] },
   ticket: { build: ['build'], native: ['build/ticket'] },
 };
-for (const name of [...bundledModNames(root), ...readdirSync(join(root, 'mods/frame'), { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => `frame/${entry.name}`), 'workspace-prototype']) {
+for (const name of [...bundledModNames(root), ...readdirSync(join(root, 'mods/frame'), { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => `frame/${entry.name}`)]) {
   mods[name] = { raw: true, native: ['.'] };
 }
 const jsFiles = directory => readdirSync(directory, { withFileTypes: true }).flatMap(entry => {

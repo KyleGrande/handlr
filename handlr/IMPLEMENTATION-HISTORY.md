@@ -1,3 +1,5 @@
+> Historical record. The fixed-layout demo and its commands have been retired; use the current Handlr workspace and release guide.
+
 # Handlr
 
 The current local macOS release includes the docked workspace, native floating

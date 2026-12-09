@@ -5,8 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-const packager = readFileSync(new URL('../scripts/package-macos.mjs', import.meta.url), 'utf8');
-const launcher = new Function(`return ${packager.match(/const launcher = (`[\s\S]*?`);/)[1]};`)();
+import { launcher } from '../scripts/public-launcher.mjs';
 
 function fixture() {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'handlr-config-')));
@@ -14,7 +13,7 @@ function fixture() {
   mkdirSync(join(app, 'MacOS'), { recursive: true });
   mkdirSync(join(app, 'Resources/first-run/layouts'), { recursive: true });
   mkdirSync(join(app, 'Resources/first-run/workspaces'), { recursive: true });
-  for (const name of ['settings.json', 'shared.json', 'layouts/Handlr.json', 'layouts/panel-workspace-native.svg', 'workspaces/Handlr.json']) {
+  for (const name of ['settings.json', 'shared.json', 'seen.json', 'layouts/Handlr.json', 'layouts/panel-workspace-native.svg', 'workspaces/Handlr.json']) {
     writeFileSync(join(app, 'Resources/first-run', name), name.endsWith('.svg') ? '<svg/>' : '{}');
   }
   writeFileSync(join(app, 'MacOS/Handlr'), launcher);

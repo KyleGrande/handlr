@@ -6,7 +6,7 @@ import { LibraryStore } from '../../mods/layouts/store.js';
 
 const source = (await readFile(new URL('../../mods/layouts/main.js', import.meta.url), 'utf8'))
   .replace(/^import .*;\n/gm, '').replace('export default class Layouts', 'return class Layouts');
-const document = JSON.parse(await readFile(new URL('../prototype/workspaces/panel-workspace-native.json', import.meta.url), 'utf8'));
+const document = JSON.parse(await readFile(new URL('./fixtures/workspace-full.json', import.meta.url), 'utf8'));
 
 async function panel() {
   let current = { document: structuredClone(document), revision: 0, space: 'space-a', workspace: 'work' };

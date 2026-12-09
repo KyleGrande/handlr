@@ -157,9 +157,9 @@ test('manual blur disable selects opaque fills and survives disabling Glass', as
 });
 
 test('controller copies remain synchronized across the mod module sandbox', async () => {
-  for (const file of ['glass.js', 'glass-state.js']) {
+  for (const owner of ['tabs', 'sheet-tabs']) for (const file of ['glass.js', 'glass-state.js']) {
     assert.equal(await readFile(new URL(`../../mods/frame/settings/${file}`, import.meta.url), 'utf8'),
-      await readFile(new URL(`../../mods/tabs/${file}`, import.meta.url), 'utf8'), 'run node handlr/scripts/sync-glass.mjs');
+      await readFile(new URL(`../../mods/${owner}/${file}`, import.meta.url), 'utf8'), 'run node handlr/scripts/sync-glass.mjs');
   }
 });
 
@@ -523,4 +523,43 @@ test('delayed slider edits save to their layout and defer painting with another 
   f.values.layout = 'Handlr'; f.current.dark = false;
   await f.api.setGlass(true);
   assert.equal(f.root().content.pane.background, '#ffffff59');
+});
+
+test('light terminal can match the window glass without changing a legacy dark preference', async () => {
+  const f = fixture('Handlr', { id: 'terminal', content: { pane: {} }, children: [{ id: 'tabs', content: { mod: 'tabs' } }] });
+  f.current.dark = false;
+  await f.api.setGlass(true);
+  await f.api.setGlassFinish({ terminal: 52 });
+  const backdrop = f.root().colors.background;
+  await f.api.setGlassFinish({ terminal_light: 0 });
+  assert.equal(f.api.glassTerminal(), 0);
+  assert.equal(f.root().content.pane.background, '#ffffff00');
+  assert.equal(f.root().content.pane.focus_background, '#ffffff00');
+  assert.equal(f.root().content.pane.shadow, undefined, 'no black shadow under the clear light card');
+  assert.equal(f.root().colors.background, backdrop);
+  f.current.dark = true;
+  await f.api.setGlass(true);
+  assert.equal(f.api.glassTerminal(), 52);
+  assert.equal(f.root().content.pane.background, '#2e303485');
+  assert.equal(f.root().content.pane.shadow, 'sm', 'dark mode retains its floating-card shadow');
+  await f.api.setGlassFinish({ terminal_dark: 35 });
+  f.current.dark = false;
+  await f.api.setGlass(true);
+  assert.equal(f.api.glassTerminal(), 0);
+  assert.equal(f.root().content.pane.background, '#ffffff00');
+  const saved = JSON.parse(f.files.get('/app/glass.json')).layouts.Handlr;
+  assert.equal(saved.terminal, 52, 'legacy preference remains available as fallback');
+  assert.equal(saved.terminal_dark, 35);
+  assert.equal(saved.terminal_light, 0);
+});
+
+
+test('Glass keeps the new shipped tab bar intact through enable and disable', async () => {
+  const original = { id: 'root', theme: { light: 'light', dark: 'dark' }, children: [{ content: { mod: 'sheet-tabs' } }] };
+  const f = fixture('main', original);
+  await f.api.setGlass(true);
+  assert.equal(f.root().window_blur, true);
+  assert.deepEqual(f.root().children, original.children);
+  await f.api.setGlass(false);
+  assert.deepEqual(f.root(), original);
 });

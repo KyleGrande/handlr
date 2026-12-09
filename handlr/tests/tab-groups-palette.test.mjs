@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const source = (await readFile(new URL('../../mods/frame/palette/main.js', import.meta.url), 'utf8'))
-  .replace(/^import .*;\n/gm, '').replace('export default class Palette', 'class Palette');
+  .replace(/^import .*;\n/gm, '').replace('export default class Palette', 'class Palette').replace(/^export /gm, '');
 
 test('Create Tab Group chooses two panels before submitting one transaction', () => {
   const calls = [], closed = [];

@@ -23,3 +23,6 @@ win98
 workspace-chrome
 workspace-status
 worktree
+sheet-pane
+sheet-side
+sheet-tabs
