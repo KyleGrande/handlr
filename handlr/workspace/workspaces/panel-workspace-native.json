@@ -1,0 +1,218 @@
+{
+  "version": 1,
+  "panels": {
+    "prototype-changes-body": {
+      "id": "prototype-changes-body",
+      "content": {
+        "kind": "mod",
+        "name": "changes",
+        "props": null,
+        "duplicable": false
+      },
+      "binding": {
+        "kind": "follow_active"
+      },
+      "storage_namespace": null
+    },
+    "prototype-files-body": {
+      "id": "prototype-files-body",
+      "content": {
+        "kind": "mod",
+        "name": "files",
+        "props": null,
+        "duplicable": false
+      },
+      "binding": {
+        "kind": "follow_active"
+      },
+      "storage_namespace": null
+    },
+    "prototype-spaces-body": {
+      "id": "prototype-spaces-body",
+      "content": {
+        "kind": "mod",
+        "name": "spaces",
+        "props": null,
+        "duplicable": false
+      },
+      "binding": {
+        "kind": "follow_active"
+      },
+      "storage_namespace": null
+    },
+    "prototype-agents-body": {
+      "id": "prototype-agents-body",
+      "content": {
+        "kind": "mod",
+        "name": "agents",
+        "props": null,
+        "duplicable": false
+      },
+      "binding": {
+        "kind": "follow_active"
+      },
+      "storage_namespace": null
+    },
+    "handlr-machines": {
+      "id": "handlr-machines",
+      "content": {
+        "kind": "mod",
+        "name": "machines",
+        "props": null,
+        "duplicable": false
+      },
+      "binding": {
+        "kind": "follow_active"
+      },
+      "storage_namespace": null
+    },
+    "handlr-layouts": {
+      "id": "handlr-layouts",
+      "content": {
+        "kind": "mod",
+        "name": "layouts",
+        "props": null,
+        "duplicable": false
+      },
+      "binding": {
+        "kind": "follow_active"
+      },
+      "storage_namespace": null
+    }
+  },
+  "groups": [
+    {
+      "id": "prototype-code-group",
+      "active_view_id": "prototype-code",
+      "views": [
+        {
+          "id": "prototype-code",
+          "title": "Code",
+          "sections": [
+            {
+              "id": "prototype-changes-section",
+              "panel_id": "prototype-changes-body",
+              "collapsed": false,
+              "weight": 1,
+              "min_extent": 72
+            },
+            {
+              "id": "prototype-files-section",
+              "panel_id": "prototype-files-body",
+              "collapsed": false,
+              "weight": 2,
+              "min_extent": 72
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "prototype-navigation-group",
+      "active_view_id": "prototype-spaces",
+      "views": [
+        {
+          "id": "prototype-spaces",
+          "title": "Spaces",
+          "sections": [
+            {
+              "id": "prototype-spaces-section",
+              "panel_id": "prototype-spaces-body",
+              "collapsed": false,
+              "weight": 1,
+              "min_extent": 72
+            }
+          ]
+        },
+        {
+          "id": "prototype-agents",
+          "title": "Agents",
+          "sections": [
+            {
+              "id": "prototype-agents-section",
+              "panel_id": "prototype-agents-body",
+              "collapsed": false,
+              "weight": 1,
+              "min_extent": 72
+            }
+          ]
+        },
+        {
+          "id": "handlr-machines-view",
+          "title": "Machines",
+          "sections": [
+            {
+              "id": "handlr-machines-section",
+              "panel_id": "handlr-machines",
+              "collapsed": false,
+              "weight": 1,
+              "min_extent": 72
+            }
+          ]
+        },
+        {
+          "id": "handlr-layouts-view",
+          "title": "Layouts",
+          "sections": [
+            {
+              "id": "handlr-layouts-section",
+              "panel_id": "handlr-layouts",
+              "collapsed": false,
+              "weight": 1,
+              "min_extent": 72
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "zones": [
+    {
+      "edge": "left",
+      "extent": 320,
+      "hidden": false,
+      "groups": [
+        {
+          "group_id": "prototype-code-group",
+          "weight": 3
+        },
+        {
+          "group_id": "prototype-navigation-group",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "edge": "right",
+      "extent": 320,
+      "hidden": true,
+      "groups": []
+    },
+    {
+      "edge": "top",
+      "extent": 200,
+      "hidden": true,
+      "groups": []
+    },
+    {
+      "edge": "bottom",
+      "extent": 200,
+      "hidden": true,
+      "groups": []
+    },
+    {
+      "edge": "top_center",
+      "extent": 200,
+      "hidden": true,
+      "groups": []
+    },
+    {
+      "edge": "bottom_center",
+      "extent": 200,
+      "hidden": true,
+      "groups": []
+    }
+  ],
+  "floating": [],
+  "focused_panel_id": null
+}
