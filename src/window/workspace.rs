@@ -2,15 +2,120 @@ use super::*;
 use panel_workspace::{Command as WorkspaceCommand, Transaction, Workspace};
 
 impl AppWindow {
+    pub(super) fn sync_space_arrangement(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        mods::set_shared("layouts.remember-per-space".into(), json!(self.space_arrangements.state.enabled));
+        if let Some(warning) = self.space_arrangements.warning.take() {
+            self.command_error("workspace.remember", &warning, window, cx);
+        }
+        if !self.space_arrangements.state.enabled || self.workspace.is_none() { return; }
+        let key = self.model.active_space().and_then(|space| {
+            let machine_id = self.workspace_machine_ids.get(space.machine.as_deref().unwrap_or(""))?;
+            Some(crate::workspace::spaces::identity(self.file_chrome.workspace.as_deref()?, machine_id, crate::mirror::local(&space.id, space.machine.as_deref())))
+        });
+        let Some(key) = key else {
+            // No verified machine identity: keep navigation usable without
+            // attributing subsequent edits to the space we just left.
+            if let Some(owner) = self.space_arrangements.owner.take() {
+                let result = self.workspace_save_sizes().and_then(|_| {
+                    let mut state = self.space_arrangements.state.clone();
+                    state.arrangements.insert(owner, self.workspace.as_ref().unwrap().engine.document().clone());
+                    self.space_arrangements.persist(state)
+                });
+                if let Err(error) = result { self.command_error("workspace.remember", &error, window, cx); }
+            }
+            return;
+        };
+        let result = (|| -> Result<(), String> {
+            self.workspace_save_sizes()?;
+            let session = self.workspace.as_ref().unwrap();
+            if self.space_arrangements.owner.as_deref() == Some(&key) {
+                let mut state = self.space_arrangements.state.clone();
+                state.arrangements.insert(key.clone(), session.engine.document().clone());
+                return self.space_arrangements.persist(state);
+            }
+            let (state, incoming) = self.space_arrangements.prepare(&key, session.engine.document())?;
+            let chrome = self.workspace_preflight_for(&incoming, &self.file_chrome)?;
+            self.workspace_open_floats(&incoming, window, cx)?;
+            self.space_arrangements.persist(state)?;
+            let session = self.workspace.as_mut().unwrap();
+            session.import(incoming, session.engine.revision())?;
+            self.space_arrangements.owner = Some(key);
+            *self.chrome_mut() = chrome;
+            Ok(())
+        })();
+        if let Err(error) = result {
+            let _ = self.workspace_sync_floats(window, cx);
+            let message = format!("Panel arrangement retained: {error}");
+            if self.space_arrangements.error.as_deref() != Some(&message) {
+                self.command_error("workspace.remember", &message, window, cx);
+            }
+            self.space_arrangements.error = Some(message);
+        } else { self.space_arrangements.error = None; }
+    }
+
     pub(super) fn panel_palette_entries(&self) -> Vec<Value> {
-        self.folders.iter().filter(|(id,_)|!id.starts_with("frame-")).filter_map(|(id,found)| {
+        let shipped: std::collections::BTreeSet<_> = mods::DEFAULT_MODS.iter()
+            .filter_map(|(path, _)| path.split('/').next()).collect();
+        let mut entries: Vec<Value> = self.folders.iter().filter(|(id,_)|!id.starts_with("frame-")).filter_map(|(id,found)| {
             let registered=self.workspace.as_ref().is_some_and(|s|s.engine.document().panels.values().any(|p|matches!(&p.content,panel_workspace::Content::Mod {name,..} if name==id)));
+            let automatic_backup = id.rsplit_once("-edited").is_some_and(|(base, suffix)| {
+                shipped.contains(base) && (suffix.is_empty() || suffix.strip_prefix('-')
+                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit())))
+            });
+            if automatic_backup && !registered { return None; }
             let panel=found.hint.panel() || registered;
             if !panel && found.hint.overlay.is_none() {return None;}
             Some(json!({"name":if panel && self.workspace.is_some(){"workspace.open"}else{"mod.open"},
                 "args":{"name":id},"group":if panel{"Panel"}else{"App"},
-                "title":format!("Open {}",found.hint.label(id)),"words":format!("add show mod panel {id}")}))
-        }).collect()
+                "title":format!("Open {}",found.hint.label(id)),"words":format!("add show mod panel {id}"),"builtin":shipped.contains(id.as_str()) && !mods::updates::user_owned(&mods::app_dir(), id)}))
+        }).collect();
+        // Copies remain independently openable, but identical labels must be
+        // distinguishable before the user chooses one.
+        let mut counts = std::collections::BTreeMap::<String, (usize, usize)>::new();
+        for entry in &entries {
+            let count = counts.entry(entry["title"].as_str().unwrap().to_lowercase()).or_default();
+            count.0 += 1;
+            if entry["builtin"] != true { count.1 += 1; }
+        }
+        for entry in &mut entries {
+            let title = entry["title"].as_str().unwrap().to_owned();
+            let (total, personal) = counts[&title.to_lowercase()];
+            if total > 1 {
+                let suffix = if entry["builtin"] == true { "Built-in".to_owned() }
+                    else if personal == 1 { "Personal".to_owned() }
+                    else { format!("Personal: {}", entry["args"]["name"].as_str().unwrap()) };
+                entry["title"] = json!(format!("{title} ({suffix})"));
+            }
+        }
+        if let Some(session) = &self.workspace {
+            let doc = session.engine.document();
+            let sections: Vec<_> = doc.groups.iter()
+                .filter(|g| !doc.floating.iter().any(|f| f.group_id == g.id))
+                .flat_map(|g| &g.views).flat_map(|v| &v.sections).collect();
+            let mut sources = vec![];
+            for source in &sections {
+                let mut targets = vec![];
+                for target in &sections {
+                    let seed = format!("tab-group-{}-{}-{}", session.engine.revision(), source.id, target.id);
+                    if let Ok(commands) = crate::workspace::drag::tab_group_commands(doc, &source.id, &target.id, &seed) {
+                        if !commands.is_empty() {
+                            targets.push(json!({"name":"workspace.apply", "group":"Choose second panel",
+                                "title":crate::workspace::panel_title(&doc.panels[&target.panel_id]), "words":"tab group shelf",
+                                "args":{"transaction":{"expected_revision":session.engine.revision(),"commands":commands}}}));
+                        }
+                    }
+                }
+                if !targets.is_empty() {
+                    sources.push(json!({"id":source.id,"name":"workspace.apply","args":{},"group":"Choose first panel",
+                        "title":crate::workspace::panel_title(&doc.panels[&source.panel_id]),"words":"tab group shelf","choices":targets}));
+                }
+            }
+            if !sources.is_empty() {
+                entries.push(json!({"id":"create-tab-group","name":"workspace.apply","args":{},"group":"Panel",
+                    "title":"Create Tab Group…","words":"shelf combine group panels tabs","choices":sources}));
+            }
+        }
+        entries
     }
 
     pub(super) fn workspace_picker_panels(&self) -> Vec<Value> {
@@ -177,6 +282,23 @@ impl AppWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Value, String> {
+        if name == "workspace.remember" {
+            if let Some(value) = args.get("enabled") {
+                let enabled = value.as_bool().ok_or("enabled must be true or false")?;
+                if !enabled && self.space_arrangements.state.enabled { self.sync_space_arrangement(window, cx); }
+                let mut state = self.space_arrangements.state.clone();
+                state.enabled = enabled;
+                self.space_arrangements.persist(state)?;
+                if !enabled { self.space_arrangements.owner = None; }
+                self.sync(window, cx);
+            }
+            return Ok(json!({"enabled":self.space_arrangements.state.enabled}));
+        }
+        for (argument, current) in [("expected_space", json!(self.model.active)), ("expected_workspace", json!(self.file_chrome.workspace))] {
+            if args.get(argument).is_some_and(|expected| *expected != current) {
+                return Err("The active space or workspace changed; try again in the intended space".into());
+            }
+        }
         if matches!(name,"workspace.float"|"workspace.dock") {
             let doc = self.workspace.as_ref().ok_or("select a panel workspace first")?.engine.document();
             let panel = args.get("panel").and_then(Value::as_str)
@@ -294,7 +416,10 @@ impl AppWindow {
             .ok_or("select an opt-in workspace layout first")?;
         if matches!(name, "workspace.inspect" | "workspace.export") {
             return Ok(if name == "workspace.inspect" {
-                session.inspect()
+                let mut reply = session.inspect();
+                reply["space"] = json!(self.model.active);
+                reply["workspace"] = json!(self.file_chrome.workspace);
+                reply
             } else {
                 json!({"document":session.engine.document()})
             });
@@ -330,6 +455,11 @@ impl AppWindow {
             "workspace.redo" => candidate.redo(revision.ok_or("missing expected_revision")?)?,
             "workspace.apply" | "workspace.import" => {}
             _ => return Err("unknown workspace command".into()),
+        }
+        // A drop back into the same place need not rebuild the visible tree.
+        // Still validate the transaction/revision above before accepting it.
+        if candidate.document() == session.engine.document() {
+            return Ok(session.inspect());
         }
         let projected = self.workspace_preflight_for(candidate.document(), &self.file_chrome)?;
         if let Err(error) = self.workspace_open_floats(candidate.document(),window,cx) {
@@ -507,7 +637,7 @@ impl AppWindow {
             .gap(settings::z(4.))
             .group("workspace-section-header")
             .when(!embedded, |d| {
-                d.bg(c("background")).border_b_1().border_color(c("border"))
+                d.bg(c("surface")).border_b_1().border_color(c("border"))
             })
             .child(
                 canvas(

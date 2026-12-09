@@ -363,6 +363,7 @@ fn build_herdr_stub(state: Rc<RefCell<StubState>>) -> HostModule {
     }
 
     let async_replies: Vec<(&str, Value)> = vec![
+        ("workspaceCommand", json!({"revision":0})),
         ("exec", json!({ "code": 0, "stdout": "ok\n", "stderr": "" })),
         ("hc", json!({ "code": 0, "stdout": "0.1.22\n", "stderr": "" })),
         ("readTextFile", json!("{}")),

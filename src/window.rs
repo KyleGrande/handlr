@@ -315,12 +315,30 @@ fn clone_layout(home: &std::path::Path, name: &str, to: &str) -> std::io::Result
         Err(error) => return Err(error),
     };
     let mut node: Node = serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{name}.json")))?)?;
+    let workspace_copy = node.workspace.as_ref().map(|source| {
+        if !mods::valid_name(source) { return Err(std::io::Error::other("invalid source workspace name")); }
+        let loaded = panel_workspace::Store::new(home.join(format!("workspaces/{source}.json"))).load().map_err(std::io::Error::other)?;
+        Ok((home.join(format!("workspaces/{to}.json")), loaded.document))
+    }).transpose()?;
+    if workspace_copy.is_some() { node.workspace = Some(to.into()); }
     node.cloned_from = Some(crate::layout::ClonedFrom { name: name.into(), version: env!("CARGO_PKG_VERSION").into() });
     let text = layout_sync::text_of(&node);
     use std::io::Write;
     let dest = std::fs::OpenOptions::new().write(true).create_new(true).open(&destination)?;
+    let mut created_workspace = None;
     let result = (|| {
         let mut dest = dest;
+        if let Some((path, document)) = &workspace_copy {
+            std::fs::create_dir_all(path.parent().unwrap())?;
+            if path.with_extension("last-good.json").exists() {
+                return Err(std::io::Error::other("a workspace recovery file already uses that name"));
+            }
+            // Reserve without overwriting an unrelated workspace document.
+            let mut workspace = std::fs::OpenOptions::new().write(true).create_new(true).open(path)?;
+            created_workspace = Some(path.clone());
+            workspace.write_all(&serde_json::to_vec_pretty(document)?)?;
+            workspace.sync_all()?;
+        }
         dest.write_all(text.as_bytes())?;
         mods::copy_layout_state(home, name, to)?;
         match settings::copy_layout_options(home, name, to) {
@@ -330,6 +348,9 @@ fn clone_layout(home: &std::path::Path, name: &str, to: &str) -> std::io::Result
         }
     })();
     if result.is_err() {
+        if let Some(path) = created_workspace {
+            let _ = std::fs::remove_file(path);
+        }
         let _ = std::fs::remove_file(destination);
         if let Some(previous) = previous_clicks {
             let _ = crate::persist::write_atomic(&clicks, previous);
@@ -454,6 +475,8 @@ pub struct AppWindow {
     mod_stamps: RefCell<HashMap<String, crate::files::ModStamp>>,
     chrome: Node,
     workspace: Option<crate::workspace::Session>,
+    space_arrangements: crate::workspace::spaces::Arrangements,
+    workspace_machine_ids: BTreeMap<String, String>,
     workspace_windows: HashMap<String, WindowHandle<workspace_float::WorkspaceFloat>>,
     workspace_float_layouts: HashMap<String, Node>,
     workspace_main_window: Option<AnyWindowHandle>,
@@ -599,6 +622,8 @@ impl AppWindow {
         }
         mods::note_fonts(cx);
         let seen = std::fs::read_to_string(file("seen.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let workspace_machine_ids = core.hello["core"]["id"].as_str()
+            .map(|id| [(String::new(), id.to_owned())].into()).unwrap_or_default();
         let mut w = AppWindow {
             core,
             runtime,
@@ -608,6 +633,8 @@ impl AppWindow {
             mod_stamps: RefCell::new(HashMap::new()),
             chrome: default_layout("main"),
             workspace: None,
+            space_arrangements: crate::workspace::spaces::Arrangements::load(file("data/layouts/space-arrangements.json")),
+            workspace_machine_ids,
             workspace_windows: HashMap::new(),
             workspace_float_layouts: HashMap::new(),
             workspace_main_window: None,
@@ -1210,6 +1237,7 @@ impl AppWindow {
     /// Makes `name` the shown layout (its file, or its default if missing or
     /// broken), with the person's clicks on it.
     fn load_layout(&mut self, name: &str) {
+        self.space_arrangements.owner = None;
         self.workspace = None;
         self.reset_divider_interaction();
         self.layout_name = name.to_owned();
@@ -1481,10 +1509,31 @@ impl AppWindow {
 
     /// What installing layouts kept of the person's own, as toasts.
     fn show_layout_notes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if mods::updates::pending(&mods::app_dir()).is_ok_and(|u| !u.is_empty()) {
+            let n = json!({"title":"Panel updates available","body":"Your customized panels are still active. Review the new app-provided versions.",
+                "level":"info","timeout":12000,"action":{"name":"mod.update","args":{}}});
+            self.open_overlay(mods::new_overlay_id(), json!({"kind":"toast","notification":n}), window, cx);
+        }
         for clone in mods::take_sync_notes() {
-            let n = json!({ "title": format!("Your edits are in {clone}"), "body": "Herdr's own layouts and mods can't be changed: clone one to make it yours.", "level": "info", "timeout": 12000 });
+            let n = json!({ "title": format!("Your edits are in {clone}"), "body": "Your edited layout was preserved separately from the app-provided layout.", "level": "info", "timeout": 12000 });
             self.open_overlay(mods::new_overlay_id(), json!({ "kind": "toast", "notification": n }), window, cx);
         }
+    }
+
+    fn show_mod_updates(&mut self, name: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
+        let mut updates = match mods::updates::pending(&mods::app_dir()) {
+            Ok(updates) => updates,
+            Err(error) => { self.command_error("Panel Updates", &error.to_string(), window, cx); return; }
+        };
+        if let Some(name) = name { updates.retain(|u| u["name"] == name); }
+        for update in &mut updates {
+            let id = update["name"].as_str().unwrap();
+            let label = self.folders.get(id).map(|f| f.hint.label(id)).unwrap_or_else(|| id.into());
+            update["title"] = json!(label);
+        }
+        self.close_overlay("mod-updates", window, cx);
+        self.open_overlay("mod-updates".into(), json!({"mod":"frame-mod-updates","kind":"dialog",
+            "width":1100,"height":0.85,"props":{"updates":updates}}), window, cx);
     }
 
     /// Writes the clicks, with the file they were made on (so a later change
@@ -1538,6 +1587,8 @@ impl AppWindow {
     fn visible(&self) -> (Vec<(String, String)>, Vec<(String, Instance)>) {
         let mut terms = Vec::new();
         let mut mods = Vec::new();
+        #[cfg(target_os = "macos")]
+        if let Some(controls) = self.titlebar_controls_mod() { mods.push(controls); }
         let visit = |n: &Node, terms: &mut Vec<(String, String)>, mods: &mut Vec<(String, Instance)>| match n.content() {
             Some(Content::Terminal { terminal }) => terms.push((n.id.clone(), terminal.clone())),
             Some(Content::Mod { name, props }) => mods.push((n.id.clone(), Instance::new(name.clone(), props.clone()))),
@@ -1624,6 +1675,8 @@ impl AppWindow {
     /// tab (zoomed or not shown), and the overlays.
     fn owned_mods(&self) -> HashMap<String, Instance> {
         let mut out = HashMap::new();
+        #[cfg(target_os = "macos")]
+        if let Some((slot, instance)) = self.titlebar_controls_mod() { out.insert(slot, instance); }
         let inst = |name: &String, props: &Value| Instance::new(name.clone(), props.clone());
         for n in self.chrome.walk() {
             if let Some(Content::Mod { name, props }) = n.content() {
@@ -1838,6 +1891,7 @@ impl AppWindow {
     /// Creates what's visible, drops what isn't, publishes state, saves, focuses.
     fn sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.workspace_main_window.get_or_insert(window.window_handle());
+        self.sync_space_arrangement(window, cx);
         self.workspace_float_layouts = self.workspace.iter().flat_map(|s|&s.engine.document().floating)
             .filter_map(|f|self.workspace_float_node(&f.group_id).ok().map(|n|(f.group_id.clone(),n))).collect();
         self.enroll_link_handlers();
@@ -2534,6 +2588,9 @@ impl AppWindow {
             let states = kept().filter_map(|m| Some((m["name"].as_str()?, m["state"].as_str()?))).collect::<HashMap<_, _>>();
             for machine in kept() {
                 let Some(name) = machine["name"].as_str() else { continue };
+                if let Some(id) = machine["id"].as_str() {
+                    changed |= self.workspace_machine_ids.insert(name.to_owned(), id.to_owned()).as_deref() != Some(id);
+                }
                 let state = machine["state"].as_str().unwrap_or("unavailable");
                 let reason = (state != "connected").then(|| machine["why"].as_str().map(str::to_owned).unwrap_or_else(|| match state {
                     "needs_update" => format!("{name} needs a core update; run hc machine update {name}"),
@@ -3521,6 +3578,24 @@ impl AppWindow {
             self.answer(result);
             return;
         }
+        // Workspace visibility must survive projection in the same transaction.
+        // Otherwise mods re-hide a dock a frame after a panel action reveals it.
+        if matches!(name, "layout.toggle" | "layout.show" | "layout.hide")
+            && let Some(edge) = Self::arg(a, "id").and_then(|id| id.strip_prefix("@workspace/zone/"))
+            && let Some(zone) = self.workspace.as_ref().and_then(|s| s.engine.document().zones.iter().find(|z| z.edge.name() == edge))
+        {
+            let command = panel_workspace::Command::HideZone {
+                edge: zone.edge,
+                hidden: match name { "layout.toggle" => !zone.hidden, "layout.hide" => true, _ => false },
+            };
+            let transaction = panel_workspace::Transaction {
+                expected_revision: self.workspace.as_ref().unwrap().engine.revision(),
+                commands: vec![command],
+            };
+            let result = self.workspace_command("workspace.apply", &json!({"transaction":transaction}), window, cx);
+            self.answer(result);
+            return;
+        }
         if name == "layout.select" && self.workspace.as_ref().is_some_and(|s|
             Self::arg(a, "stack").and_then(|id| s.engine.document().group(id)).is_some()) {
             let group = self.workspace.as_ref().unwrap().engine.document().group(Self::arg(a,"stack").unwrap()).unwrap();
@@ -3963,6 +4038,23 @@ impl AppWindow {
                     tracing::warn!("cannot copy layout options from {name} to {to}: {}", warning.error);
                     self.layout_notice("Layout options weren’t copied", "The duplicate starts with default options because settings.json could not be used.", window, cx);
                 }
+                return;
+            }
+            "mod.update" => {
+                let action = Self::arg(a, "action").unwrap_or("review");
+                if action == "review" {
+                    self.show_mod_updates(Self::arg(a, "name"), window, cx);
+                    return;
+                }
+                let name = Self::arg(a, "name").unwrap_or_default();
+                if let Err(error) = mods::updates::resolve(&mods::app_dir(), name, action,
+                    Self::arg(a, "version").unwrap_or_default(), Self::arg(a, "user_version")) {
+                    return self.fail(error.to_string());
+                }
+                if action == "use" {
+                    self.files_changed(vec![std::path::PathBuf::from(format!("mods/{name}/main.js"))], window, cx);
+                }
+                self.show_mod_updates(None, window, cx);
                 return;
             }
             "mod.clone" => {
@@ -4613,6 +4705,9 @@ impl AppWindow {
                 } else {self.handle(*request,window,cx);}
             }
             Request::Run { name, args } => self.run(&name, args, window, cx),
+            Request::WorkspaceCommand { name, args, reply } => {
+                let _ = reply.try_send(self.run_as(&name, args, false, window, cx));
+            }
             Request::OpenOverlay { id, spec } => self.open_overlay(id, spec, window, cx),
             Request::CloseOverlay { id } => self.close_overlay(&id, window, cx),
             Request::SetWindowTitle(title) => window.set_window_title(title.as_deref().unwrap_or("Herdr")),
@@ -5057,11 +5152,17 @@ impl AppWindow {
         if let Some(r) = f.radius {
             el = el.rounded(settings::z(r));
         }
-        if let Some(bg) = &f.background {
+        if let Some(bg) = pane_size::frame_background(f, n, on) {
             el = paint(el, bg);
         }
         if let Some(l) = line {
             el = el.border(settings::z(l.width)).border_color(c(&l.color));
+            if let Some(hover) = &f.focus {
+                // Reuse the authored focus color for a border-only hover cue.
+                // Keep the card fill stable and avoid changing its geometry.
+                let color = c(&hover.color);
+                el = el.hover(move |s| s.border_color(color));
+            }
         }
         // A resting border in the frame's own opaque color is spacing, not a line. While a
         // program colors the header, that strip takes the program's color too, so nothing
@@ -5175,7 +5276,8 @@ impl AppWindow {
     fn render_node(&self, n: &Node, focused: &HashSet<String>, frame: Option<pane_size::TabFrame<'_>>, scope: corners::Scope<'_>, rendered_dividers: &mut HashSet<(String, usize)>, cx: &mut Context<Self>) -> AnyElement {
         let own_cover = corners::Cover::new(n, scope);
         let scope = own_cover.as_ref().map_or_else(|| scope.below(n), corners::Scope::Active);
-        let mut el = div().relative().overflow_hidden().size_full().flex();
+        let floating = n.is_pane() && frame.is_some_and(|f| matches!(f.style.shadow.as_deref(), Some("sm" | "md" | "lg")));
+        let mut el = div().relative().size_full().flex().when(!floating, |el| el.overflow_hidden());
         let bounds_map = self.bounds.clone();
         let id = n.id.clone();
         el = el.child(canvas(move |b, _, _| { bounds_map.borrow_mut().insert(id, b); }, |_, _, _, _| {}).absolute().size_full());
@@ -6383,7 +6485,8 @@ impl Render for AppWindow {
         let mut rendered_dividers = HashSet::new();
         let background = c("background");
         let scope = corners::Scope::root(self.chrome.window_blur, background);
-        let tree = self.render_node(self.shown_chrome(), &focused, None, scope, &mut rendered_dividers, cx);
+        let drag_layout = self.workspace_drag_layout();
+        let tree = self.render_node(drag_layout.as_ref().unwrap_or(self.shown_chrome()), &focused, None, scope, &mut rendered_dividers, cx);
         let tree = self.window_frame(tree, window, cx);
         let overlays = self.render_overlays(window.viewport_size(), window.window_handle(), &mut rendered_dividers, cx);
         // GPUI drops a removed handle without sending its hover-leave callback.
@@ -7191,6 +7294,73 @@ mod tests {
         std::env::var("HERDR_TEST_WINDOW").as_deref() == Ok(name)
     }
 
+    #[test]
+    fn per_space_panel_arrangements() {
+        in_own_process("per_space_panel_arrangements_window");
+    }
+
+    #[gpui::test]
+    fn per_space_panel_arrangements_window(cx: &mut gpui::TestAppContext) {
+        if !running_alone("per_space_panel_arrangements_window") { return; }
+        let (view, cx) = open_window(cx, "unused", "", serde_json::json!({"id":"empty","type":"column","children":[]}));
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            use panel_workspace::Edge;
+            this.file_chrome = crate::workspace::default_center();
+            this.file_chrome.workspace = Some("test".into());
+            this.workspace = Some(crate::workspace::Session::load(super::file("workspaces/test.json")).unwrap());
+            this.workspace_machine_ids.insert(String::new(), "permanent-machine-id".into());
+            this.model.spaces = ["a", "b"].into_iter().map(|id| crate::model::Space {
+                id:id.into(),name:id.into(),folder:String::new(),machine:None,tabs:vec![],active:None,rest:serde_json::Map::new(),
+            }).collect();
+            this.model.active = Some("a".into());
+            let command = |this: &mut super::AppWindow, name, args, window: &mut gpui::Window, cx: &mut gpui::Context<super::AppWindow>| {
+                let reply = this.run_as(name, args, false, window, cx);
+                assert!(reply.get("error").is_none(), "{reply}"); reply
+            };
+            let resize = |this: &mut super::AppWindow, extent, window: &mut gpui::Window, cx: &mut gpui::Context<super::AppWindow>| {
+                let revision = this.workspace.as_ref().unwrap().engine.revision();
+                command(this, "workspace.apply", serde_json::json!({"transaction":{"expected_revision":revision,"commands":[{"op":"resize_zone","edge":"left","extent":extent}]}}), window, cx);
+            };
+            let width = |this: &super::AppWindow| this.workspace.as_ref().unwrap().engine.document().zones.iter().find(|z|z.edge==Edge::Left).unwrap().extent;
+            this.sync(window, cx);
+            resize(this, 450., window, cx);
+            this.model.active = Some("b".into()); this.sync(window, cx);
+            assert_eq!(width(this), 450., "off leaves layout unchanged");
+            command(this,"workspace.remember",serde_json::json!({"enabled":true}),window,cx);
+            resize(this, 650., window, cx);
+            this.model.active = Some("a".into()); this.sync(window, cx);
+            assert_eq!(width(this), 650., "unseen space seeds current composition");
+            resize(this, 800., window, cx);
+            for _ in 0..5 {
+                this.model.active = Some("b".into()); this.sync(window, cx); assert_eq!(width(this),650.);
+                this.model.active = Some("a".into()); this.sync(window, cx); assert_eq!(width(this),800.);
+            }
+            this.model.spaces[0].name = "renamed".into(); this.sync(window, cx); assert_eq!(width(this),800.);
+            command(this,"workspace.remember",serde_json::json!({"enabled":false}),window,cx);
+            resize(this, 900., window, cx);
+            command(this,"workspace.remember",serde_json::json!({"enabled":true}),window,cx);
+            assert_eq!(width(this),800., "re-enabling restores the stored association");
+            this.space_arrangements = crate::workspace::spaces::Arrangements::load(super::file("data/layouts/space-arrangements.json"));
+            this.model.active = Some("b".into()); this.sync(window, cx); assert_eq!(width(this),650.);
+            let snapshot = this.workspace.as_ref().unwrap().inspect();
+            let rejected = this.run_as("workspace.import",serde_json::json!({"document":snapshot["document"],"expected_revision":snapshot["revision"],"expected_space":"a","expected_workspace":"test"}),false,window,cx);
+            assert!(rejected.get("error").is_some()); assert_eq!(width(this),650.);
+            this.model.spaces.push(crate::model::Space { id:"offline/s".into(),name:"Offline".into(),folder:String::new(),machine:Some("offline".into()),tabs:vec![],active:None,rest:serde_json::Map::new() });
+            this.model.active = Some("offline/s".into()); this.sync(window,cx);
+            resize(this, 950., window, cx);
+            this.model.active = Some("b".into()); this.sync(window,cx);
+            assert_eq!(width(this),650.,"an unverified machine cannot overwrite the outgoing space's arrangement");
+            std::fs::write(super::layout_path("test"), serde_json::to_string(&this.file_chrome).unwrap()).unwrap();
+            super::clone_layout(&crate::mods::app_dir(), "test", "independent").unwrap();
+            let cloned: crate::layout::Node = serde_json::from_str(&std::fs::read_to_string(super::layout_path("independent")).unwrap()).unwrap();
+            assert_eq!(cloned.workspace.as_deref(),Some("independent"));
+            let cloned_store = panel_workspace::Store::new(super::file("workspaces/independent.json"));
+            let mut independent = cloned_store.load().unwrap().document;
+            independent.zones[0].extent = 1200.; cloned_store.save(&independent).unwrap();
+            assert_eq!(panel_workspace::Store::new(super::file("workspaces/test.json")).load().unwrap().document.zones[0].extent,650.);
+        }));
+    }
+
     /// The window on a core that's never there (`hc::offline`), showing
     /// `layout` with `mod_name` (its `main.js`) in the home, past the first-run
     /// welcome (it lists machines through the core). No other mods: the
@@ -7846,6 +8016,50 @@ export default class TestSettings extends Settings {
             r#"{"id":"probe","type":"block","content":{"mod":"probe"}}"#).unwrap();
         cx.update(|window, cx| view.update(cx, |this, cx| this.switch_layout(Some("no-options"), window, cx)));
         assert_eq!(read(cx), serde_json::json!([null, null]));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_fullscreen_reclaims_button_strip() {
+        in_own_process("macos_fullscreen_frame_geometry");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[gpui::test]
+    fn macos_fullscreen_frame_geometry(cx: &mut gpui::TestAppContext) {
+        use std::{cell::Cell, rc::Rc};
+        if !running_alone("macos_fullscreen_frame_geometry") { return; }
+        let (view, cx) = open_window(cx, "unused", "", serde_json::json!({
+            "id": "body", "type": "column", "titlebar": "system", "children": []
+        }));
+        for (fullscreen, top) in [(false, 28.), (true, 0.), (false, 28.)] {
+            let bounds = Rc::new(Cell::new(gpui::Bounds::default()));
+            let observed = bounds.clone();
+            cx.update(|window, _| {
+                if window.is_fullscreen() != fullscreen { window.toggle_fullscreen(); }
+            });
+            cx.draw(point(px(0.), px(0.)), size(px(800.), px(600.)), |window, cx| {
+                view.update(cx, |this, cx| {
+                    let content = div().size_full().child(gpui::canvas(
+                        move |bounds, _, _| observed.set(bounds), |_, _, _, _| {}
+                    ).size_full()).into_any_element();
+                    this.window_frame(content, window, cx)
+                })
+            });
+            assert_eq!(bounds.get().origin.y, px(top), "fullscreen={fullscreen}");
+            assert_eq!(bounds.get().size.height, px(600. - top));
+        }
+        view.update(cx, |this, _| {
+            this.workspace = Some(crate::workspace::Session::load(
+                crate::mods::app_dir().join("workspaces/titlebar-test.json")
+            ).unwrap());
+            let (slot, instance) = this.titlebar_controls_mod().unwrap();
+            assert_eq!(instance.props, serde_json::json!({"windowControls":true}));
+            assert!(this.visible().1.iter().any(|(id, _)| id == &slot));
+            assert!(this.owned_mods().contains_key(&slot));
+            this.chrome.titlebar = Some(crate::layout::Titlebar::Layout);
+            assert!(this.titlebar_controls_mod().is_none());
+        });
     }
 
     /// A mod whose every version keeps `mib` MiB alive at module scope, in
@@ -8920,11 +9134,14 @@ export default class Probe extends View {
         assert_eq!(term.update(cx, |t, _| t.program_background()), Some(crate::vt::Rgb(173, 55, 79)));
         assert_eq!(crate::mods::shared("probe.color"), Some(json!("#ad374f")));
 
-        // Ghostty releases the hold during resize. The first resized draw is normal.
+        // Resizing preserves the completed frame until synchronized output ends.
         output(cx, b"\x1b[?2026h\x1b[?1049l");
         assert_eq!(crate::mods::shared("probe.color"), Some(json!("#ad374f")));
         cx.simulate_resize(gpui::size(gpui::px(184.), height));
         cx.update(|window, cx| window.draw(cx).clear(cx));
+        assert_eq!(term.update(cx, |t, _| t.program_background()), Some(crate::vt::Rgb(173, 55, 79)));
+        assert_eq!(crate::mods::shared("probe.color"), Some(json!("#ad374f")));
+        output(cx, b"\x1b[?2026l");
         assert_eq!(term.update(cx, |t, _| t.program_background()), None);
         assert_eq!(crate::mods::shared("probe.color"), Some(json!(null)));
 
@@ -9792,7 +10009,7 @@ export default class Fixture extends View {
         let folder = home.join("mods/example");
         std::fs::write(folder.join("link.js"), "export function handleLink() {}").unwrap();
         std::fs::write(folder.join("mod.json"), r#"{"place":"none","link_handlers":[{"kind":"url","pattern":"^https://example.com/"}]}"#).unwrap();
-        let doc = serde_json::from_str(include_str!("../handlr/prototype/workspaces/panel-workspace-native.json")).unwrap();
+        let doc = serde_json::from_str(include_str!("../handlr/tests/fixtures/workspace-full.json")).unwrap();
         view.update_in(cx, |this, window, cx| {
             let mut session = crate::workspace::Session::load(home.join("workspaces/panels.json")).unwrap();
             session.import(doc, 0).unwrap();

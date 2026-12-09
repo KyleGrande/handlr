@@ -21,6 +21,7 @@ include!(concat!(env!("OUT_DIR"), "/frame_mods.rs"));
 mod render_tests;
 #[cfg(test)]
 mod lifecycle_tests;
+pub(crate) mod updates;
 
 /// The frame's own mods (welcome, ...): the app's, not the person's. Written
 /// from the binary on every start, so no edit or broken mod can break them.
@@ -75,7 +76,7 @@ pub fn mods_dir() -> PathBuf {
 const AGENTS_MD: &str = include_str!("../defaults/AGENTS.md");
 
 /// Writes the agent guide and API types, and installs or updates the default
-/// mods. Shipped mods are replaced whole; edits are first moved to a clone.
+/// mods. Edited bundled mods stay active and become user-owned.
 pub fn write_workspace() -> std::io::Result<()> {
     let dir = app_dir();
     for (legacy, destination, keys) in [
@@ -182,42 +183,7 @@ pub(crate) fn available_name(parent: &Path, base: &str, suffix: &str, reserved: 
 }
 
 fn sync_defaults(mods: &Path, installed_path: &Path, shipped_mods: &[(&str, &[u8])]) -> std::io::Result<()> {
-    let text = std::fs::read_to_string(installed_path).unwrap_or_default();
-    let mut installed: Installed = serde_json::from_str(&text).unwrap_or_default();
-    let names: std::collections::BTreeSet<&str> = shipped_mods.iter().filter_map(|(p, _)| p.split('/').next()).collect();
-    let dropped: Vec<String> = installed.keys().filter(|n| !n.starts_with("layout:") && !names.contains(n.as_str())).cloned().collect();
-    for name in dropped {
-        let target = mods.join(&name);
-        if installed.get(&name).is_some_and(|was| target.exists() && as_shipped(&target, was)) {
-            std::fs::remove_dir_all(&target)?;
-        }
-        installed.remove(&name);
-    }
-    for name in names {
-        let target = mods.join(name);
-        let shipped: Files = shipped_mods.iter()
-            .filter_map(|(p, bytes)| Some((p.strip_prefix(&format!("{name}/"))?.to_owned(), fingerprint(bytes))))
-            .collect();
-        if installed.get(name) == Some(&shipped) && target.exists() && as_shipped(&target, &shipped) {
-            continue;
-        }
-        if target.exists() {
-            if !as_shipped(&target, installed.get(name).unwrap_or(&shipped)) {
-                let clone = available_name(mods, &format!("{name}-edited"), "", |_| false);
-                std::fs::rename(&target, mods.join(&clone))?;
-                edited_note(&clone);
-            } else {
-                std::fs::remove_dir_all(&target)?;
-            }
-        }
-        for (path, bytes) in shipped_mods.iter().filter(|(p, _)| p.starts_with(&format!("{name}/"))) {
-            let file = mods.join(path);
-            std::fs::create_dir_all(file.parent().unwrap())?;
-            std::fs::write(&file, bytes)?;
-        }
-        installed.insert(name.to_owned(), shipped);
-    }
-    write_if_changed(installed_path, serde_json::to_string_pretty(&installed).unwrap() + "\n")
+    updates::sync(mods, installed_path, shipped_mods)
 }
 
 pub fn sync_layouts(home: &Path, layouts: &[(&str, &str)]) -> std::io::Result<()> {
@@ -570,6 +536,7 @@ fn scan_dir(root: &Path, prefix: &str, previous: &BTreeMap<String, Found>) -> BT
 pub enum Request {
     FromCopy { copy: u64, request: Box<Request> },
     Run { name: String, args: Value },
+    WorkspaceCommand { name: String, args: Value, reply: async_channel::Sender<Value> },
     OpenOverlay { id: String, spec: Value },
     CloseOverlay { id: String },
     /// The OS window's title; `None` restores the default.
@@ -1398,6 +1365,20 @@ fn module(inst: Instance, copy: u64) -> HostModule {
         commands.push((copy, inst.name.clone(), cmd_tx));
     });
     let module = HostModule::new("herdr")
+        .async_function("workspaceCommand", move |a| {
+            let name = a.string(0)?.to_owned();
+            let args = a.get(1).map(from_host).unwrap_or(Value::Null);
+            if !name.starts_with("workspace.") { return Err(HostError::new("workspaceCommand accepts workspace commands only")); }
+            let command = crate::commands::find(&name).ok_or_else(|| HostError::new("unknown workspace command"))?;
+            crate::commands::validate_args(command, &args).map_err(HostError::new)?;
+            let (reply, receive) = async_channel::bounded(1);
+            request(Request::FromCopy { copy, request: Box::new(Request::WorkspaceCommand { name, args, reply }) });
+            Ok(async move {
+                let value = receive.recv().await.map_err(|e| HostError::new(e.to_string()))?;
+                if let Some(error) = value.get("error").and_then(Value::as_str) { return Err(HostError::new(error)); }
+                Ok(to_host(&value))
+            })
+        })
         .async_function("exec", |a| {
             let command = a.string(0)?.to_owned();
             if checking() { tracing::warn!("check: mod exec'd `{command}`; the child runs for real"); }
@@ -1406,10 +1387,23 @@ fn module(inst: Instance, copy: u64) -> HostModule {
         .async_function("readTextFile", |a| {
             let path = a.string(0)?.to_owned();
             let on = opt_str(a.get(1), "on");
+            #[cfg(not(test))]
             let read = crate::mod_files::read_with(on, path, |on, path| match on {
                 Some(m) => read_remote(m, path),
                 None => read_local(path),
             });
+            // As with exec_future, a GPUI test must queue the real result
+            // before polling; a filesystem worker cannot wake its scheduler.
+            #[cfg(test)]
+            let read = {
+                let (tx, rx) = async_channel::bounded(1);
+                let result = match on.as_deref() {
+                    Some(m) => read_remote(m, &path),
+                    None => read_local(&path),
+                };
+                tx.try_send(result).expect("the read result channel is empty");
+                rx
+            };
             Ok(async move {
                 let text = read.recv().await.map_err(|e| HostError::new(e.to_string()))?.map_err(HostError::new)?;
                 Ok(text.map(HostValue::from).unwrap_or(HostValue::Null))
@@ -2564,7 +2558,29 @@ mod tests {
     }
 
     #[test]
-    fn default_mods_restore_shipped_and_move_edits_to_clones() {
+    fn bundled_source_packages_keep_installed_paths_and_bytes() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let names: std::collections::BTreeSet<_> = include_str!("../mods/bundled.txt").lines()
+            .map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')).collect();
+        for required in ["machines", "layouts", "spaces", "agents", "tabs", "pane"] {
+            assert!(DEFAULT_MODS.iter().any(|(path, _)| *path == format!("{required}/main.js")));
+        }
+        for (path, bytes) in DEFAULT_MODS {
+            assert!(names.contains(path.split('/').next().unwrap()), "unlisted source package bundled: {path}");
+            assert_eq!(*bytes, std::fs::read(root.join("mods").join(path)).unwrap(), "mod bytes: {path}");
+        }
+        for optional in ["context", "rigs", "toolbox", "ticket"] {
+            assert!(!names.contains(optional), "optional package must not be bundled implicitly");
+        }
+        for (path, bytes) in FRAME_MODS {
+            assert!(!path.starts_with("frame/"), "internal source folder must not change installed frame paths");
+            assert_eq!(*bytes, std::fs::read(root.join("mods/frame").join(path)).unwrap(), "frame bytes: {path}");
+        }
+        assert!(FRAME_MODS.iter().any(|(path, _)| *path == "settings/main.js"));
+    }
+
+    #[test]
+    fn default_mods_preserve_user_versions_and_offer_bundled_updates() {
         let root = std::env::temp_dir().join(format!("herdr-app-sync-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let (mods, record) = (root.join("mods"), root.join("installed.json"));
@@ -2583,8 +2599,9 @@ mod tests {
         sync_defaults(&mods, &record, v2).unwrap();
         assert_eq!(read("a/main.js"), "a2", "untouched mods update");
         assert!(!mods.join("a/old.js").exists(), "files the update dropped go");
-        assert_eq!(read("b/main.js"), "b2", "edited mods are restored");
-        assert_eq!(read("b-edited/main.js"), "mine", "edits become a clone");
+        assert_eq!(read("b/main.js"), "mine", "user version stays active");
+        assert!(!mods.join("b-edited").exists(), "no backup mods are created");
+        assert_eq!(updates::pending(&root).unwrap().len(), 1);
         assert_eq!(read("c/main.js"), "c2", "deleted mods are restored");
         std::fs::write(mods.join("b/main.js"), "changed again").unwrap();
 
@@ -2597,7 +2614,6 @@ mod tests {
         sync_defaults(&mods, &record, v4).unwrap();
         assert!(!mods.join("a").exists(), "untouched dropped defaults go");
         assert_eq!(read("b/main.js"), "changed again", "edited dropped defaults stay");
-        assert_eq!(read("b-edited/main.js"), "mine", "clones stay untouched");
         assert_eq!(read("d/notes.md"), "my notes", "a dropped default with an added file stays");
 
         std::fs::remove_dir_all(&root).unwrap();

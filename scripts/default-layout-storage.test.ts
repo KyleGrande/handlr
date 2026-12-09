@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 
 async function load(mod: string, file: string, name: string, bindings = {}) {
-  const url = new URL("../defaults/mods/" + mod + "/" + file, import.meta.url);
+  const url = new URL("../mods/" + mod + "/" + file, import.meta.url);
   const source = (await readFile(url, "utf8")).replace(/^import .*;\n/gm, "").replace(/^export (default )?/gm, "");
   return new Function(...Object.keys(bindings), source + "\nreturn " + name)(...Object.values(bindings));
 }
@@ -15,6 +15,7 @@ async function harness() {
   const after = new Map<number, ((context: unknown) => void)[]>();
   const delay = Promise.withResolvers<void>();
   const globals = {
+    startGlass() {},
     View: class {}, checking: () => false, props: () => null, ScrollHandle: { new: () => ({}) },
     localStorage: {
       getItem: (key: string) => data.get(key),

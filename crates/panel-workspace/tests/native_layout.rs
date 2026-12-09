@@ -6,13 +6,15 @@ mod commands;
 mod layout;
 #[path = "../../../src/workspace.rs"]
 mod workspace;
+#[path = "../../../src/persist.rs"]
+mod persist;
 
 use panel_workspace::*;
 use serde_json::json;
 
 #[test]
 fn generated_native_document_parses_and_projects_all_starter_panels() {
-    let document = Store::import(include_str!("../../../handlr/prototype/workspaces/panel-workspace-native.json")).unwrap();
+    let document = Store::import(include_str!("../../../handlr/tests/fixtures/workspace-full.json")).unwrap();
     let projected = workspace::project(&document,&workspace::default_center()).unwrap();
     assert_eq!(document.panels.len(),7);
     assert_eq!(document.groups.len(),4);
@@ -82,6 +84,26 @@ fn projection_preserves_center_and_uses_stable_panel_slots() {
 }
 
 #[test]
+fn workspace_root_retains_layout_look_and_blur_in_normal_and_maximized_modes() {
+    let mut document = sample();
+    let center: layout::Node = serde_json::from_value(json!({
+        "id":"@workspace/center", "type":"column", "children":[], "window_blur":true,
+        "theme":{"light":"paper","dark":"ink"},
+        "colors":{"background":"#17191d66","canvas":"#1113164d","surface":"#17191dcc"},
+        "font":"JetBrains Mono", "font_size":15, "terminal_opacity":1
+    })).unwrap();
+    for maximized in [None, Some("left-group".to_owned())] {
+        document.maximized_group_id = maximized;
+        let projected = workspace::project(&document, &center).unwrap();
+        assert!(projected.window_blur, "the displayed root drives native blur");
+        assert_eq!(projected.look, center.look, "root theme resolution must see the layout's material");
+        let opaque = workspace::project(&document, &workspace::default_center()).unwrap();
+        assert!(!opaque.window_blur);
+        assert_eq!(opaque.look, workspace::default_center().look);
+    }
+}
+
+#[test]
 fn hidden_and_empty_zones_take_no_width_and_top_bottom_are_horizontal() {
     let mut document = sample();
     let projected = workspace::project(&document, &workspace::default_center()).unwrap();
@@ -136,7 +158,7 @@ fn failed_disk_save_never_publishes_mutation_or_history() {
 }
 
 fn starter() -> Workspace {
-    Store::import(include_str!("../../../handlr/prototype/workspaces/panel-workspace-native.json")).unwrap()
+    Store::import(include_str!("../../../handlr/tests/fixtures/workspace-full.json")).unwrap()
 }
 
 #[test]
@@ -276,7 +298,7 @@ fn workspace_terminals_use_the_shipped_app_presentation() {
     let center = workspace::default_center();
     let tabs = center.find("@workspace/tabs").unwrap();
     let terminal = center.find("@workspace/active-tab").unwrap();
-    assert_eq!(tabs.content(), main.find("tabs").unwrap().content());
+    assert!(matches!(tabs.content(), Some(layout::Content::Mod { name, .. }) if name == "tabs"));
     assert_eq!(tabs.size, main.find("tabs").unwrap().size);
     assert!(matches!(terminal.content(), Some(layout::Content::Context { .. })));
     assert_eq!(terminal.content(), main.find("main").unwrap().content());

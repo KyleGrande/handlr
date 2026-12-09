@@ -122,6 +122,7 @@ import {
   setBadge,
   placement,
   panel,
+  workspaceCommand,
   theme as herdrTheme,
   themes,
   fonts,
@@ -451,6 +452,7 @@ export default class KitchenSink extends View {
     setBadge("1");
     void placement();
     void panel();
+    void workspaceCommand("workspace.inspect");
     void herdrTheme();
     void themes();
     void fonts();

@@ -24,7 +24,7 @@ fn workspace_native_float(cx: &mut gpui::TestAppContext) {
         this.folders
             .retain(|name, _| matches!(name.as_str(), "files" | "prompt"));
         let doc = panel_workspace::Store::import(include_str!(
-            "../../handlr/prototype/workspaces/panel-workspace-native.json"
+            "../../handlr/tests/fixtures/workspace-full.json"
         ))
         .unwrap();
         let mut session =

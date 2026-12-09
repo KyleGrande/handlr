@@ -26,16 +26,17 @@ class Element {
     return proxy;
   }
 }
-const source = await readFile(new URL("../defaults/mods/tabs/main.js", import.meta.url), "utf8");
+const source = await readFile(new URL("../mods/tabs/main.js", import.meta.url), "utf8");
 const element = () => new Element();
 const commands: string[] = [];
 const store: Record<string, string> = {};
 const values: Record<string, unknown> = {
+  startGlass() {},
   View: class {}, div: element, svg: element, image: element, h_flex: element,
   ScrollHandle: { new: () => ({ scroll_to_item() {} }) },
   spaces: () => [{ id: "s1", active: true, tabs: [{ id: "t1", name: "a" }, { id: "t2", name: "b", active: true }, { id: "t3", name: "c" }] }],
   panes: () => [], run(command: string) { commands.push(command); }, openOverlay() {}, theme: () => ({}),
-  window: () => null, shared: () => null, layout: () => null, settings: () => ({ zoom: 1 }),
+  window: () => null, shared: () => null, setShared() {}, props: () => null, layout: () => null, settings: () => ({ zoom: 1 }),
   localStorage: { getItem: (key: string) => store[key] ?? null, setItem(key: string, value: string) { store[key] = value; } },
 };
 const Tabs = new Function(...Object.keys(values), source.replace(/^import .*;\n/gm, "").replace("export default class Tabs", "return class Tabs"))(...Object.values(values));
@@ -113,7 +114,7 @@ const label = new Function("View", `${source.replace(/^import .*;\n/gm, "").repl
 const claude = { program: { name: "Claude Code", key: "claude", agent: true }, title: "my-task" };
 
 test("opening an agent from the + menu leaves the tab label free to follow the shell and the next agent", async () => {
-  const menuSource = await readFile(new URL("../defaults/mods/new-menu/main.js", import.meta.url), "utf8");
+  const menuSource = await readFile(new URL("../mods/new-menu/main.js", import.meta.url), "utf8");
   const launches: { name?: string; space: string; argv: string[] }[] = [];
   const globals = {
     ...values, v_flex: element, keys: () => [], props: () => ({}), closeOverlay() {},

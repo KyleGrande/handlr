@@ -3,7 +3,7 @@ import { readFile, mkdtemp, mkdir, writeFile, rm, symlink } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const source = await readFile(new URL("../defaults/mods/files/main.js", import.meta.url), "utf8");
+const source = await readFile(new URL("../mods/files/main.js", import.meta.url), "utf8");
 const directorySource = source.slice(source.indexOf("async function directory("), source.indexOf("\nexport default class"));
 const loadDirectory = (exec: Function, platform: string, settings = {}) => new Function("exec", "window", "settings", `${directorySource}; return directory;`)(exec, () => ({ platform }), () => settings);
 const directory = loadDirectory(
