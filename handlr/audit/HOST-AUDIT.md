@@ -1,3 +1,5 @@
+> Historical record. The fixed-layout demo and its commands have been retired; use the current Handlr workspace and release guide.
+
 # Native host audit and approval scope
 
 Baseline audit recorded 2026-11-12. Implementation has since continued at the

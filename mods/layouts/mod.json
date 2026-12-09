@@ -1,0 +1,35 @@
+{
+  "title": "Layouts",
+  "place": "none",
+  "button": {
+    "opens": "panel",
+    "label": "Layouts"
+  },
+  "overlay": {
+    "kind": "window",
+    "width": 440,
+    "height": 540
+  },
+  "settings": [
+    {
+      "id": "remember-per-space",
+      "title": "Remember layout per space",
+      "description": "Automatically save and restore each space’s panel arrangement.",
+      "type": "toggle",
+      "shared": "layouts.remember-per-space",
+      "command": "workspace.remember",
+      "argument": "enabled"
+    },
+    {
+      "id": "manage-layouts",
+      "title": "Saved panel layouts",
+      "description": "Save, apply, rename and duplicate panel arrangements.",
+      "type": "action",
+      "label": "Open layouts",
+      "command": "mod.open",
+      "args": {
+        "name": "layouts"
+      }
+    }
+  ]
+}
