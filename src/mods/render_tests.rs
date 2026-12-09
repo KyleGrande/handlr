@@ -1479,14 +1479,14 @@ fn settings_sections_and_updates(cx: &mut TestAppContext) {
     cx.update(herdr_shell::init);
     let start = Instant::now();
     let staged = Staged::new();
-    for section in ["look", "alerts", "privacy", "updates"] {
+    for section in ["handlr", "look", "alerts", "privacy", "updates"] {
         let mut p = props();
         p["section"] = json!(section);
         let tree = describe(cx, &staged, "frame/settings", true, p, updates("current", "current"), None).unwrap();
-        if section == "look" {
+        if section == "handlr" {
             assert!(tree.contains("st-no-headers"), "{tree}");
             assert!(tree.contains("No Headers"), "{tree}");
-            assert!(tree.contains("st-remember-per-space"), "{tree}");
+            assert!(tree.contains("st-handlr-layouts"), "{tree}");
         }
     }
     for app in ["source", "current", "ready"] {

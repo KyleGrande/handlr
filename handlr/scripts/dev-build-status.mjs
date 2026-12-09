@@ -10,7 +10,8 @@ import { bundledModNames } from './mod-sources.mjs';
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const installedApp = join(homedir(), 'Applications/Handlr Dev.app');
 const inputs = ['Cargo.toml', 'Cargo.lock', 'build.rs', '.cargo', 'src', 'defaults', 'mods/bundled.txt', 'mods/frame', 'crates', 'vendor',
-  'assets/icons', 'handlr/assets/icons/Handlr.icns', 'handlr/scripts/release-macos.mjs', 'handlr/scripts/toolchain.mjs',
+  'assets/icons', 'handlr/assets/icons/Handlr.icns', 'handlr/workspace', 'handlr/release-defaults.json',
+  'handlr/scripts/package-macos.mjs', 'handlr/scripts/public-launcher.mjs', 'handlr/scripts/release-config.mjs', 'handlr/scripts/prepare-release.mjs', 'handlr/scripts/release-macos.mjs', 'handlr/scripts/toolchain.mjs',
   'handlr/scripts/dev-build-status.mjs', 'handlr/scripts/mod-sources.mjs'];
 const excluded = new Set(['.git', 'target', 'node_modules', '.zig-cache', 'zig-cache', 'zig-out', 'dist', '.DS_Store']);
 const digest = value => createHash('sha256').update(value).digest('hex');

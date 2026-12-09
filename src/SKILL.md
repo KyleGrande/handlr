@@ -16,7 +16,7 @@ docking release. Do not test it by switching the person's production window;
 use an isolated app home and Core session.
 
 `workspace.remember {enabled: true}` enables automatic per-space panel arrangements
-(Settings → Look → Remember layout per space); false retains the current arrangement.
+(Settings → Mods → Layouts → Remember layout per space); false retains the current arrangement.
 `workspace.inspect` includes `space` and `workspace`; use `expected_space` and
 `expected_workspace` with `workspace.import` to guard delayed work after navigation.
 Open Layouts from the command palette to save, apply, update, rename, duplicate
@@ -337,12 +337,12 @@ In a panel workspace, use `do workspace.open '{"name":"files"}'` to add or revea
 
 Closed workspace panels remember their last dock, group/view, order and size across restart. `workspace.open` restores that placement before falling back to the mod default.
 
-Settings → Look → Seamless removes panel outlines and blends panel layers into the
+Settings → Handlr → Seamless removes panel outlines and blends panel layers into the
 app background, preserving the app canvas and terminal background colors.
 Panel shells and title rows use the `surface` color so seamless mode clears
 their own fills as well as the surrounding frame.
 The Settings mod manages this color preset and restores previous colors when disabled.
-Settings → Look → Glass adds an opt-in frosted finish on macOS layouts using the
+Settings → Handlr → Glass adds an opt-in frosted finish on macOS layouts using the
 bundled tabs panel, including Handlr. Bundled layouts open as personal copies.
 Glass follows the selected theme and keeps all panels and resting terminals
 translucent, with stable terminal fills across focus and hover. Border color
@@ -387,10 +387,10 @@ docked panels without closing them or changing sizes or placement. Top/bottom
 include the center-only docks. **Terminal only** hides all docked panels;
 **Restore panels** restores the previous visibility. The Tabs mod remembers
 this per layout across restart. Detached floating windows stay independent.
-Settings → Look → **Hide panel buttons** hides the dock and terminal-only controls
+Settings → Mods → Tabs → **Hide panel buttons** hides the dock and terminal-only controls
 in both locations, preserving panel visibility and the restore snapshot.
 
-For panel workspaces, `no_headers: true` in settings.json (Settings → Look → No Headers)
+For panel workspaces, `no_headers: true` in settings.json (Settings → Handlr → No Headers)
 hides title rows and their controls in docked and floating panels. Group tabs remain;
 turn the setting off to restore headers and drag handles. This changes presentation
 only and preserves saved panel collapse state.

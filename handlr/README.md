@@ -1,9 +1,13 @@
+Production candidate preparation is documented in [RELEASING.md](RELEASING.md).
+The fixed-layout demo has been removed; current starter assets live under
+`handlr/workspace/` and native-only compositions under `handlr/tests/fixtures/`.
+
 # Handlr development tools
 
 All mod sources, including bundled panels and internal UI, live under root
 [`mods/`](../mods/README.md). Layout/mod packaging rules and our file inventory are in
 [MODS-AND-LAYOUTS.md](MODS-AND-LAYOUTS.md). The native workspace reconstruction
-brief is [prototype/RECIPE.md](prototype/RECIPE.md). Toolbox, Context, Rigs and
+brief is [workspace/RECIPE.md](workspace/RECIPE.md). Toolbox, Context, Rigs and
 Ticket now live in the repository’s root [`mods/`](../mods/README.md) directory,
 including their recipes, screenshots, CLIs and tests. Their Git histories and
 local Context/Rigs changes were imported from the original sibling checkouts.

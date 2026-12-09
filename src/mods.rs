@@ -2556,7 +2556,7 @@ mod tests {
             assert!(names.contains(path.split('/').next().unwrap()), "unlisted source package bundled: {path}");
             assert_eq!(*bytes, std::fs::read(root.join("mods").join(path)).unwrap(), "mod bytes: {path}");
         }
-        for optional in ["context", "rigs", "toolbox", "ticket", "workspace-prototype"] {
+        for optional in ["context", "rigs", "toolbox", "ticket"] {
             assert!(!names.contains(optional), "optional package must not be bundled implicitly");
         }
         for (path, bytes) in FRAME_MODS {
