@@ -140,7 +140,7 @@ jobs:
             if [ "$result" = 0 ]; then break; fi
             # Zig's pinned archive host can return a transient HTTP error.
             # Do not retry compilation errors or any test execution.
-            if [ "$attempt" = 3 ] || ! grep -Eq "bad HTTP response code: '(429|50[0-9])'" "$build_log"; then
+            if [ "$attempt" = 3 ] || ! grep -Eq "bad HTTP response code: '(429|50[0-9])([[:space:]]|')" "$build_log"; then
               exit "$result"
             fi
             echo "Retrying transient Zig archive download ($attempt/3)"
