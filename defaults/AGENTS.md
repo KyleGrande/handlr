@@ -213,7 +213,7 @@ it does not change Core's ownership of terminal tabs.
 `workspace.inspect` reads `{revision, document, can_undo, can_redo, warning}`.
 It also returns `space` and `workspace`. Pass these as `expected_space` and
 `expected_workspace` on `workspace.import` to reject delayed imports after navigation.
-Settings → Look → **Remember layout per space** defaults off. With it on,
+Settings → Mods → Layouts → **Remember layout per space** defaults off. With it on,
 native panel workspaces save and restore each space's working panel arrangement,
 even with the Layouts panel closed. `workspace.remember {enabled: true | false}`
 sets the preference; `workspace.remember` reads it. Turning it off keeps the
@@ -263,7 +263,7 @@ They resize and persist independently of the outer docks.
 In macOS panel workspaces, the window-button strip has controls to hide/show
 each occupied dock (left, top, bottom, right). In fullscreen the controls move
 into the terminal tab bar. Top/bottom buttons include outer and center-only docks.
-Settings → Look → **Hide panel buttons** hides these controls in both locations
+Settings → Mods → Tabs → **Hide panel buttons** hides these controls in both locations
 without changing panel visibility. It defaults off and persists in the mod-owned
 `shared("tabs.hide-panel-buttons")` preference; turn it off to restore the buttons.
 **Terminal only** hides all docked side panels; click **Restore panels** to
@@ -885,14 +885,14 @@ What's about the user, never a look:
 
 - `zoom` scales the whole app: terminals, mods, the layout's px sizes
   (0.5 to 3; the zoom keys change it). Write sizes as designed at zoom 1.
-- `seamless`: Settings → Look → Seamless hides panel outlines and blends panel layers
+- `seamless`: Settings → Handlr → Seamless hides panel outlines and blends panel layers
   using transparent `colors.chrome`, `colors.surface`, and `colors.border` overrides.
   It preserves the app canvas and background colors. Panel shells and title rows
   use `surface` (rather than the terminal `background`) so their fills become
   transparent too; keep popup, selection and input colors for their controls.
   The Settings mod owns this preset and saves previous overrides in `seamless_colors`;
   turning it off restores them. Theme and appearance changes continue to work.
-- **Settings → Look → Glass** is an opt-in macOS finish for layouts using the
+- **Settings → Handlr → Glass** is an opt-in macOS finish for layouts using the
   bundled tabs panel, including Handlr. It follows the chosen theme, frosts the
   workspace and terminal backgrounds, keeps text opaque, and uses dense popup fills.
   Every panel and terminal stays translucent. Terminal card fills stay the same
@@ -940,7 +940,7 @@ What's about the user, never a look:
   macOS reduced transparency at most every fifteen seconds. Reduced transparency
   or a failed accessibility query selects opaque fills and disables root blur.
   Other platforms keep the control unavailable until their native UI is tested.
-- `no_headers`: `true` enables Settings → Look → No Headers for panel workspaces.
+- `no_headers`: `true` enables Settings → Handlr → No Headers for panel workspaces.
   Panel title rows and their controls disappear, reclaiming their height; group
   navigation tabs remain. Applies live to docked and floating panels. Turn it off
   to restore headers, drag handles and actions. Saved collapse state is retained.
@@ -1447,3 +1447,11 @@ For Handlr source development, bundled mod code lives in the repository's
 lives in `mods/frame/`. These repository paths do not change the app home's
 installed `mods/` and `frame/` paths. Optional tool packages remain separate
 from the embedded bundle; preserve installed customization/update ownership.
+
+
+Handlr release defaults enable Spaces, Agents, Files, Changes, Machines and
+Layouts in the initial workspace; users may hide them or choose another layout.
+Context, Toolbox, Rigs and Ticket remain optional and start off.
+Settings → Handlr contains app-wide workspace/appearance controls.
+Settings → Mods → a mod name opens that mod's settings page; declarations live
+in the mod's own `mod.json`. Existing stored preference keys stay unchanged.

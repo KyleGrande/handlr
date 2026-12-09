@@ -14,7 +14,7 @@ use serde_json::json;
 
 #[test]
 fn generated_native_document_parses_and_projects_all_starter_panels() {
-    let document = Store::import(include_str!("../../../handlr/prototype/workspaces/panel-workspace-native.json")).unwrap();
+    let document = Store::import(include_str!("../../../handlr/tests/fixtures/workspace-full.json")).unwrap();
     let projected = workspace::project(&document,&workspace::default_center()).unwrap();
     assert_eq!(document.panels.len(),7);
     assert_eq!(document.groups.len(),4);
@@ -158,7 +158,7 @@ fn failed_disk_save_never_publishes_mutation_or_history() {
 }
 
 fn starter() -> Workspace {
-    Store::import(include_str!("../../../handlr/prototype/workspaces/panel-workspace-native.json")).unwrap()
+    Store::import(include_str!("../../../handlr/tests/fixtures/workspace-full.json")).unwrap()
 }
 
 #[test]

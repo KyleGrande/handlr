@@ -9,6 +9,7 @@ import { glassEnabled, glassSupported, glassBackground, glassFrost, glassTermina
 const I = (name) => `frame/settings/${name}.svg`;
 
 const SECTIONS = [
+  { id: "handlr", title: "Handlr", icon: "handlr" },
   { id: "look", title: "Look", icon: "palette" },
   ...(window()?.platform === "macos" ? [{ id: "keyboard", title: "Keyboard", icon: "keyboard" }] : []),
   { id: "machines", title: "Machines", icon: "server" },
@@ -110,6 +111,7 @@ export default class Settings extends View {
     this.machineEdit = null;
     this.machineNotice = null;
     this.modList = null;
+    this.modDetail = null;
     this.modLoading = false;
     this.modError = null;
     this.modWorkspace = null;
@@ -408,6 +410,7 @@ export default class Settings extends View {
   }
 
   mods(t) {
+    if (this.modDetail) return this.modSettingsPage(t);
     const list = this.modList ?? [];
     const body = v_flex().w_full()
       .child(this.heading(t, "Mods"))
@@ -433,14 +436,68 @@ export default class Settings extends View {
             const on = modPanels(this.modWorkspace.document, mod.id).length > 0;
             return el.child(v_flex().gap(4).items_center().opacity(this.modBusy ? 0.5 : 1)
               .child(div().text_size(11).text_color(t.dim).child("In workspace"))
-              .child(this.toggle(t, `st-mod-enabled-${mod.id}`, on, (_e, cx) => this.setModEnabled(mod, !on, cx))));
+              .child(this.toggle(t, `st-mod-enabled-${mod.id}`, on, (_e, cx) => { cx.stop_propagation(); this.setModEnabled(mod, !on, cx); })));
           })
-          .when(mod.pending, el => el.child(this.button(t, `st-mod-review-${mod.id}`, "Review update", () => run("mod.update", { name: mod.id }))))
-          .when(mod.openable, el => el.child(this.button(t, `st-mod-open-${mod.id}`, "Open", () => this.openMod(mod))));
-        body.child(this.row(t, mod.title, `${mod.about} · ${mod.kind} · ${mod.id}`, control));
+          .when(mod.pending, el => el.child(this.button(t, `st-mod-review-${mod.id}`, "Review update", (_e, cx) => { cx.stop_propagation(); run("mod.update", { name: mod.id }); })))
+          .when(mod.openable, el => el.child(this.button(t, `st-mod-open-${mod.id}`, "Open", (_e, cx) => { cx.stop_propagation(); this.openMod(mod); })));
+        control.child(this.button(t, `st-mod-settings-${mod.id}`, "Settings ›", (_e, cx) => { cx.stop_propagation(); this.selectMod(mod.id, cx); }));
+        body.child(this.row(t, mod.title, `${mod.about} · ${mod.kind} · ${mod.id}`, control)
+          .cursor_pointer().on_click((_e, cx) => this.selectMod(mod.id, cx)));
         if (mod.error) body.child(div().py(6).text_size(12).text_color(t.blocked).child(mod.error));
       }
     }
+    return body;
+  }
+
+  selectMod(id, cx) {
+    this.section = "mods"; this.modDetail = id; this.modSettingsError = null;
+    if (!this.modList) cx.spawn(async cx => { await this.loadMods(); cx.notify(); });
+    cx.notify();
+  }
+
+  modSetting(t, mod, item) {
+    const on = item.on ?? true, off = item.off ?? false;
+    const value = item.setting ? this.person[item.setting] : shared(item.shared);
+    const enabled = (value ?? item.default ?? false) === on;
+    const id = `st-mod-option-${mod.id}-${item.id}`;
+    const control = item.type === "action"
+      ? this.button(t, id, item.label ?? "Open", (_e, cx) => this.changeModSetting(item, undefined, cx))
+      : this.toggle(t, id, enabled, (_e, cx) => this.changeModSetting(item, enabled ? off : on, cx));
+    return this.row(t, item.title, item.description, control);
+  }
+
+  changeModSetting(item, value, cx) {
+    if (item.setting) return this.change(person => { person[item.setting] = value; }, cx);
+    if (item.command) {
+      if (this.modSettingBusy) return;
+      this.modSettingBusy = true;
+      cx.spawn(async cx => {
+        try {
+          await modCommand(exec, item.command, { ...(item.args ?? {}), ...(item.argument ? { [item.argument]: value } : {}) });
+          this.modSettingsError = null; await this.loadModWorkspace();
+        } catch (error) { this.modSettingsError = String(error?.message ?? error); }
+        finally { this.modSettingBusy = false; cx.notify(); }
+      });
+    } else if (item.shared) { setShared(item.shared, value); cx.notify(); }
+  }
+
+  modSettingsPage(t) {
+    const mod = this.modList?.find(item => item.id === this.modDetail);
+    const body = v_flex().w_full()
+      .child(this.button(t, "st-mod-back", "‹ Mods", (_e, cx) => { this.modDetail = null; this.modSettingsError = null; cx.notify(); }))
+      .child(this.heading(t, mod?.title ?? this.modDetail));
+    if (!mod) return body.child(div().py(12).text_color(t.dim).child(this.modLoading ? "Reading mod settings…" : "This mod is no longer installed."));
+    body.child(div().pb(12).text_color(t.dim).child(mod.about));
+    if (this.modSettingsError) body.child(div().py(8).text_color(t.blocked).child(this.modSettingsError));
+    if (mod.error) return body.child(div().py(8).text_color(t.blocked).child(mod.error));
+    body.children((mod.settings ?? []).map(item => this.modSetting(t, mod, item)));
+    if (!mod.settings?.length) body.child(div().py(12).text_color(t.dim).child("This mod does not declare additional settings."));
+    if (mod.panel && this.modWorkspace && this.modWorkspace.name === layout()?.workspace) {
+      const on = modPanels(this.modWorkspace.document, mod.id).length > 0;
+      body.child(this.row(t, "Show in workspace", "Hide this panel without deleting its data or uninstalling the mod.",
+        this.toggle(t, `st-mod-detail-enabled-${mod.id}`, on, (_e, cx) => this.setModEnabled(mod, !on, cx))));
+    }
+    if (mod.openable) body.child(this.button(t, `st-mod-detail-open-${mod.id}`, "Open mod", () => this.openMod(mod)));
     return body;
   }
 
@@ -696,6 +753,31 @@ export default class Settings extends View {
       );
   }
 
+  handlr(t, cx) {
+    const s = settings(), p = this.person;
+    return v_flex().w_full()
+      .child(this.heading(t, "Workspace"))
+      .child(this.row(t, "Layouts", "Saved arrangements and automatic layouts per space.", this.button(t, "st-handlr-layouts", "Settings ›", (_e, cx) => this.selectMod("layouts", cx))))
+      .child(this.row(t, "Machines", "Connections and Handlr’s Core session.", this.button(t, "st-handlr-machines", "Settings ›", (_e, cx) => this.selectMod("machines", cx))))
+      .child(this.row(t, "Tabs", "Window-bar and terminal-tab controls.", this.button(t, "st-handlr-tabs", "Settings ›", (_e, cx) => this.selectMod("tabs", cx))))
+      .child(this.heading(t, "Appearance"))
+      .child(this.row(t, "Seamless", "Remove panel outlines and blend panels into the app background. Works with Glass.",
+        this.toggle(t, "st-seamless", Boolean(p.seamless), (_e, cx) => this.appearancePreset(false, cx))))
+      .child(this.row(t, "Glass", glassSupported()
+        ? "Frost every pane with a readable backdrop and border focus cues. Works with Seamless; reduced transparency uses opaque surfaces."
+        : "Available on macOS in layouts using the bundled tabs panel.",
+        this.toggle(t, "st-glass", glassEnabled(), (_e, cx) => {
+          if (glassSupported() || glassEnabled()) this.appearancePreset(true, cx);
+        })))
+      .when(glassEnabled(), el => el.child(this.row(t, s.dark ? "Glass frost" : "White frost", s.dark
+        ? "Clear glass at 0%; smoked frost at 100%. Saved for this layout."
+        : "Clear glass at 0%; translucent white frost at 100%. Saved for this layout.", this.glassBackgroundControl(t, "frost"))))
+      .when(glassEnabled(), el => el.child(this.row(t, "Glass background", "Lighter at 0%; resting-terminal frost at 100%. Saved for this layout.", this.glassBackgroundControl(t))))
+      .when(glassEnabled(), el => el.child(this.row(t, "Terminal background", "0% matches the window glass; 100% is solid. Saved separately for light and dark appearance.", this.glassBackgroundControl(t, "terminal"))))
+      .child(this.row(t, "No Headers", "Hide panel title rows. Turn off to restore panel controls and drag handles.",
+        this.toggle(t, "st-no-headers", Boolean(p.no_headers), (_e, cx) => this.change(q => { q.no_headers = !q.no_headers; }, cx))));
+  }
+
   look(t, cx) {
     const s = settings();
     const p = this.person;
@@ -724,25 +806,6 @@ export default class Settings extends View {
       .w_full()
       .child(this.heading(t, "Layout"))
       .child(this.layoutPicker(t, cx))
-      .child(this.row(t, "Remember layout per space", "Automatically save and restore each space’s panel arrangement. Applies to panel workspaces.",
-        this.toggle(t, "st-remember-per-space", Boolean(shared("layouts.remember-per-space")), () => run("workspace.remember", { enabled: !shared("layouts.remember-per-space") }))))
-      .child(this.row(t, "Hide panel buttons", "Hide dock and terminal-only buttons in the window bar and fullscreen tab bar.",
-        this.toggle(t, "st-hide-panel-buttons", Boolean(shared("tabs.hide-panel-buttons")), () => setShared("tabs.hide-panel-buttons", !shared("tabs.hide-panel-buttons")))))
-      .child(this.row(t, "Seamless", "Remove panel outlines and blend panels into the app background. Works with Glass.",
-        this.toggle(t, "st-seamless", Boolean(p.seamless), (_e, cx) => this.appearancePreset(false, cx))))
-      .child(this.row(t, "Glass", glassSupported()
-        ? "Frost every pane with a readable backdrop and border focus cues. Works with Seamless; reduced transparency uses opaque surfaces."
-        : "Available on macOS in layouts using the bundled tabs panel.",
-        this.toggle(t, "st-glass", glassEnabled(), (_e, cx) => {
-          if (glassSupported() || glassEnabled()) this.appearancePreset(true, cx);
-        })))
-      .when(glassEnabled(), el => el.child(this.row(t, s.dark ? "Glass frost" : "White frost", s.dark
-        ? "Clear glass at 0%; smoked frost at 100%. Saved for this layout."
-        : "Clear glass at 0%; translucent white frost at 100%. Saved for this layout.", this.glassBackgroundControl(t, "frost"))))
-      .when(glassEnabled(), el => el.child(this.row(t, "Glass background", "Lighter at 0%; resting-terminal frost at 100%. Saved for this layout.", this.glassBackgroundControl(t))))
-      .when(glassEnabled(), el => el.child(this.row(t, "Terminal background", "0% matches the window glass; 100% is solid. Saved separately for light and dark appearance.", this.glassBackgroundControl(t, "terminal"))))
-      .child(this.row(t, "No Headers", "Hide panel title rows. Turn off to restore panel controls and drag handles.",
-        this.toggle(t, "st-no-headers", Boolean(p.no_headers), (_e, cx) => this.change(q => { q.no_headers = !q.no_headers; }, cx))))
       .child(div().h(18))
       .child(this.heading(t, "Theme"))
       .child(this.row(t, "Appearance", "Light or dark, or as your system is now.", this.appearancePicker(t, cx)))
@@ -947,26 +1010,9 @@ export default class Settings extends View {
     return row;
   }
 
-  coreSession(t) {
-    const sharedSession = this.person.core_session === "shared";
-    return v_flex().w_full()
-      .child(this.heading(t, "Core session"))
-      .child(this.row(t, "Use Herdr’s existing session",
-        sharedSession
-          ? "Herdr and Handlr share spaces, terminals, and agents. Handlr keeps its own panel layout."
-          : "Handlr uses its own session with separate spaces, terminals, and agents.",
-        this.toggle(t, "st-core-session", sharedSession, (_e, cx) =>
-          this.change((p) => { p.core_session = sharedSession ? "own" : "shared"; }, cx))))
-      .child(div().pt(10).text_size(12.5).line_height("18px").text_color(t.dim)
-        .child("Quit and reopen Handlr to apply a change. Running terminals and agents stay alive in both sessions."))
-      .child(div().pt(8).pb(18).text_size(12.5).line_height("18px").text_color(t.dim)
-        .child("Want access to both? You can always add Handlr’s separate session as a machine in Herdr, even on this computer."));
-  }
-
   machines(t) {
     const version = updates().core.version;
     return v_flex().w_full()
-      .child(this.coreSession(t))
       .child(this.heading(t, "Machines"))
       .child(div().pb(8).text_size(12.5).line_height("18px").text_color(t.dim).child("Your computers, reached over ssh. Their terminals keep running when you disconnect."))
       .child(this.row(t, "This computer", `Connected · ${version ? `hc ${version}` : "hc version unknown"}`, div().w(7).h(7).rounded(4).bg(t.ansi2)))
@@ -1153,6 +1199,7 @@ export default class Settings extends View {
             .hover((st) => st.bg(t.raised))
             .on_click((_e, cx) => {
               this.section = s.id;
+              this.modDetail = null;
               this.picking = null;
               this.machineEdit = null;
               this.handle.focus();
@@ -1217,7 +1264,9 @@ export default class Settings extends View {
                   .px(28)
                   .py(22)
                   .child(
-                    this.section === "look"
+                    this.section === "handlr"
+                      ? this.handlr(t, cx)
+                      : this.section === "look"
                       ? this.look(t, cx)
                       : this.section === "keyboard"
                         ? this.keyboard(t)

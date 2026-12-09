@@ -1,5 +1,31 @@
 {
   "place": "none",
   "title": "Machines",
-  "button": { "label": "Machines", "opens": "panel" }
+  "button": {
+    "label": "Machines",
+    "opens": "panel"
+  },
+  "settings": [
+    {
+      "id": "core-session",
+      "title": "Use Herdr’s existing session",
+      "description": "Share spaces, terminals and agents with Herdr. When off, Handlr uses its separate session. Quit and reopen Handlr to apply a change. Running terminals and agents stay alive in both sessions. You can add Handlr’s separate session as a machine in Herdr.",
+      "type": "toggle",
+      "setting": "core_session",
+      "on": "shared",
+      "off": "own",
+      "default": "own"
+    },
+    {
+      "id": "manage-machines",
+      "title": "Remote machines",
+      "description": "Manage connections and add a machine.",
+      "type": "action",
+      "label": "Open Machines",
+      "command": "app.settings",
+      "args": {
+        "section": "machines"
+      }
+    }
+  ]
 }

@@ -61,8 +61,8 @@ export function prototypeLayout(layout, material) {
 
 export async function preparePrototype({ platform = process.platform, dark, light = paper } = {}) {
   dark ??= await json(new URL('defaults/themes/atom-one-dark.json', root));
-  const layout = await json(new URL('handlr/prototype/layouts/panel-workspace-native.json', root));
-  const workspace = await json(new URL('handlr/prototype/workspaces/panel-workspace-native.json', root));
+  const layout = await json(new URL('handlr/workspace/layouts/panel-workspace-native.json', root));
+  const workspace = await json(new URL('handlr/workspace/workspaces/panel-workspace-native.json', root));
   // Match the portable Handlr seed: optional external panels are not installed
   // into a new scratch home. Preserve IDs and the remaining composition.
   const bundled = new Set(['files', 'changes', 'spaces', 'agents']);
@@ -92,7 +92,7 @@ export async function preparePrototype({ platform = process.platform, dark, ligh
   await mkdir(join(home, 'workspaces'));
   const write = (path, value) => writeFile(join(home, path), JSON.stringify(value, null, 2) + '\n');
   await write('workspaces/Handlr.json', workspace);
-  await copyFile(new URL('handlr/prototype/layouts/panel-workspace-native.svg', root), join(home, 'layouts/panel-workspace-native.svg'));
+  await copyFile(new URL('handlr/workspace/layouts/panel-workspace-native.svg', root), join(home, 'layouts/panel-workspace-native.svg'));
   for (const [name, theme] of Object.entries(themes)) await write(`themes/${name}.json`, theme);
   for (const material of ['opaque', ...(platform === 'darwin' ? ['glass'] : [])]) {
     await write(`layouts/glass-study-${material}.json`, prototypeLayout(layout, material));
