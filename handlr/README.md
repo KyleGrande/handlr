@@ -1,8 +1,13 @@
+Production candidate preparation is documented in [RELEASING.md](RELEASING.md).
+The fixed-layout demo has been removed; current starter assets live under
+`handlr/workspace/` and native-only compositions under `handlr/tests/fixtures/`.
+
 # Handlr development tools
 
-Layout/mod packaging rules and our file inventory are in
+All mod sources, including bundled panels and internal UI, live under root
+[`mods/`](../mods/README.md). Layout/mod packaging rules and our file inventory are in
 [MODS-AND-LAYOUTS.md](MODS-AND-LAYOUTS.md). The native workspace reconstruction
-brief is [prototype/RECIPE.md](prototype/RECIPE.md). Toolbox, Context, Rigs and
+brief is [workspace/RECIPE.md](workspace/RECIPE.md). Toolbox, Context, Rigs and
 Ticket now live in the repository’s root [`mods/`](../mods/README.md) directory,
 including their recipes, screenshots, CLIs and tests. Their Git histories and
 local Context/Rigs changes were imported from the original sibling checkouts.
@@ -54,7 +59,8 @@ run these actions; installing the integration does not build or restart an app.
 `HERDR_APP_HOME` selects the Dev configuration directory. The setup requires
 `mods/rigs` built (`npm run mods:build -- rigs` from this directory).
 
-The Dev packager records a content snapshot of native sources, bundled mods,
+The Dev packager records a content snapshot of native sources, bundled mods
+selected by `mods/bundled.txt`, internal UI under `mods/frame/`,
 assets, local dependencies and build configuration, including uncommitted and
 new files, in `Contents/Resources/dev-build-info.json` before signing. Generated
 build outputs and runtime declarations are excluded. Source changes during
@@ -152,6 +158,21 @@ tab. Drop the panel into that visible stack or elsewhere; Escape restores the
 original tab. Dragging one panel out of a multi-panel stack keeps that tab shown.
 
 ## App-provided and user-owned panels
+
+**Settings → Mods** lists installed panels and layout components, with Toolbox,
+Context, Rigs and Ticket first when present. Open adds/reveals a panel in the
+current workspace, or opens its overlay in a regular layout. **In workspace**
+shows or hides a mod’s panels without uninstalling it, deleting data, or stopping
+running work. Disabling hides all open instances in one undoable transaction;
+enabling restores an existing panel identity. The controls appear only for panel
+mods in a panel workspace, and stay unavailable if workspace state cannot be
+read. Review panel updates opens the existing customization review flow.
+
+The mod list is read from this app’s home, independently of the source packages
+in root `mods/`. Refresh rereads installed files. Workspace membership refreshes
+every three seconds while this page is open; changes use a fresh revision and
+report conflicts. No global unload or package installation is performed by the
+workspace switches. Open this page with `app.settings {section:"mods"}`.
 
 Editing a bundled panel makes the copy in `mods/<name>/` user-owned. It stays
 active under the same identity across restarts. `app-provided/mods/` holds the
