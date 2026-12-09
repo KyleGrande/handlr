@@ -1,15 +1,18 @@
+Production candidate preparation is documented in [RELEASING.md](RELEASING.md).
+The fixed-layout demo has been removed; current starter assets live under
+`handlr/workspace/` and native-only compositions under `handlr/tests/fixtures/`.
+
 # Handlr development tools
 
-Layout/mod packaging rules and our file inventory are in
+All mod sources, including bundled panels and internal UI, live under root
+[`mods/`](../mods/README.md). Layout/mod packaging rules and our file inventory are in
 [MODS-AND-LAYOUTS.md](MODS-AND-LAYOUTS.md). The native workspace reconstruction
-brief is [prototype/RECIPE.md](prototype/RECIPE.md); external panel recipes live
-in their separate local mod repositories.
-
-The original sibling `Herdr Context`, `Herdr Toolbox` and `Herdr Rigs` checkouts
-now use the pushed `fix/workspace-shared-headers` branches for Handlr. The
-temporary `handlr/mod-worktrees/` checkouts were removed; Handlr Dev's installed
-Rigs mod points to the original `Herdr Rigs` checkout. Ticket remains in its
-original sibling repository on `handlr-ui`.
+brief is [workspace/RECIPE.md](workspace/RECIPE.md). Toolbox, Context, Rigs and
+Ticket now live in the repository’s root [`mods/`](../mods/README.md) directory,
+including their recipes, screenshots, CLIs and tests. Their Git histories and
+local Context/Rigs changes were imported from the original sibling checkouts.
+Those checkouts remain available; existing installed panels continue using their
+configured CLI paths until explicitly reinstalled or migrated.
 
 Run commands here, inside the repository's `handlr/` subdirectory. The native
 host is one directory above, so Cargo commands use `--manifest-path ../Cargo.toml`.
@@ -54,9 +57,10 @@ installs first, saves/quits the Dev app and reopens it; Core and existing
 terminals remain alive. Reopen skips compilation. Only explicit button clicks
 run these actions; installing the integration does not build or restart an app.
 `HERDR_APP_HOME` selects the Dev configuration directory. The setup requires
-the sibling Herdr Rigs checkout with development-action support built.
+`mods/rigs` built (`npm run mods:build -- rigs` from this directory).
 
-The Dev packager records a content snapshot of native sources, bundled mods,
+The Dev packager records a content snapshot of native sources, bundled mods
+selected by `mods/bundled.txt`, internal UI under `mods/frame/`,
 assets, local dependencies and build configuration, including uncommitted and
 new files, in `Contents/Resources/dev-build-info.json` before signing. Generated
 build outputs and runtime declarations are excluded. Source changes during
@@ -94,8 +98,9 @@ cannot yet produce a configured release using this harness alone.
 The history documents describe the earlier outer workspace arrangement with
 native sources under `host/`; the fork keeps those native sources at repository
 root. Historical commands and absolute paths in those records are not fresh
-clone instructions. The external Context, Toolbox and Rigs mod branches are
-separate repositories, as noted in `IMPLEMENTATION.md`.
+clone instructions. The original external mod repository arrangement described
+in `IMPLEMENTATION.md` is historical; current mod development happens under
+root `mods/`.
 
 The complete release acceptance plan is still unfinished. This fork does not
 publish through Herdr's release infrastructure.
@@ -153,6 +158,21 @@ tab. Drop the panel into that visible stack or elsewhere; Escape restores the
 original tab. Dragging one panel out of a multi-panel stack keeps that tab shown.
 
 ## App-provided and user-owned panels
+
+**Settings → Mods** lists installed panels and layout components, with Toolbox,
+Context, Rigs and Ticket first when present. Open adds/reveals a panel in the
+current workspace, or opens its overlay in a regular layout. **In workspace**
+shows or hides a mod’s panels without uninstalling it, deleting data, or stopping
+running work. Disabling hides all open instances in one undoable transaction;
+enabling restores an existing panel identity. The controls appear only for panel
+mods in a panel workspace, and stay unavailable if workspace state cannot be
+read. Review panel updates opens the existing customization review flow.
+
+The mod list is read from this app’s home, independently of the source packages
+in root `mods/`. Refresh rereads installed files. Workspace membership refreshes
+every three seconds while this page is open; changes use a fresh revision and
+report conflicts. No global unload or package installation is performed by the
+workspace switches. Open this page with `app.settings {section:"mods"}`.
 
 Editing a bundled panel makes the copy in `mods/<name>/` user-owned. It stays
 active under the same identity across restarts. `app-provided/mods/` holds the

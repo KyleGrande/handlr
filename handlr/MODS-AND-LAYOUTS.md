@@ -9,26 +9,28 @@ sharing artifacts, not files the app requires to load a mod. A layout's root
 
 | Component | Recipe and screenshot | Runtime files |
 | --- | --- | --- |
-| Native panel workspace | `prototype/RECIPE.md`, `prototype/preview.png` | `prototype/layouts/panel-workspace-native.json`, matching SVG, `prototype/workspaces/panel-workspace-native.json` |
-| Earlier fixed-layout demo | Covered by the workspace recipe; its own Settings SVG | `prototype/layouts/panel-workspace-prototype.json`, matching SVG, `prototype/mods/workspace-prototype/{main.js,actions.js,mod.json}` |
-| Context | Sibling `Herdr Context` repository: `RECIPE.md`, `preview.png` | Build/installer emits `main.js`, `mod.json`, `context.svg`, `native/`, `src/`; configured CLI, launcher and guide are also required |
-| Toolbox | Sibling `Herdr Toolbox` repository: `RECIPE.md`, `preview.png` | Build emits `dist/mods/toolbox/` and companion `toolbox-tabs/`, including JS, manifests, SVG and setup guide |
-| Rigs | Sibling `Herdr Rigs` repository: `RECIPE.md`, `preview.png` | `mods/rigs/{main.js,setup.js,mod.json,AGENTS.md}` plus installed Node/CLI checkout paths |
-| Ticket | Separate `Herdr Ticket` repository: `RECIPE.md`, `preview.png` | `build/ticket/{main.js,mod.json,runtime.js}` plus the built CLI checkout |
+| Native panel workspace | `workspace/RECIPE.md`, `workspace/layouts/panel-workspace-native.svg` | `workspace/layouts/panel-workspace-native.json`, matching SVG, `workspace/workspaces/panel-workspace-native.json` |
+| Context | `mods/context` package: `RECIPE.md`, `preview.png` | Build/installer emits `main.js`, `mod.json`, `context.svg`, `native/`, `src/`; configured CLI, launcher and guide are also required |
+| Toolbox | `mods/toolbox` package: `RECIPE.md`, `preview.png` | Build emits `dist/mods/toolbox/` and companion `toolbox-tabs/`, including JS, manifests, SVG and setup guide |
+| Rigs | `mods/rigs` package: `RECIPE.md`, `preview.png` | `mods/rigs/{main.js,setup.js,mod.json,AGENTS.md}` plus installed Node/CLI checkout paths |
+| Ticket | `mods/ticket` package: `RECIPE.md`, `preview.png` | `build/ticket/{main.js,mod.json,runtime.js}` plus the built CLI checkout |
 
-Context, Toolbox and Rigs are independent Git repositories beside Handlr. Their
-original checkouts use `fix/workspace-shared-headers`, tracking the pushed remote
-branches. The temporary `handlr/mod-worktrees/` checkouts were removed after
-verifying their commits were pushed and building the original checkouts.
-Handlr Dev's installed Rigs CLI and guide now reference the original `Herdr Rigs`
-checkout. Recipes/screenshots live in their respective repositories.
-The bundled Machines panel belongs to the host's `defaults/mods/machines/`;
-it is not an independent gallery package and needs no separate gallery recipe.
-Ticket is maintained in the separate sibling `Herdr Ticket` repository on its
-`handlr-ui` branch; its implementation and sharing files were included in the
-follow-up audit. Shipped default mods use the host guide/API contract.
+The table’s package paths are relative to repository root; runtime paths in the
+last column are relative to each package. All four source packages now live in
+Handlr under `mods/`, with original Git histories preserved. See
+[the mod development guide](../mods/README.md) for builds and installation paths.
+Existing installed mods may still reference the original sibling checkouts;
+importing sources does not rewrite personal installations or layouts.
+Bundled panel sources, including Machines and Layouts, live directly under
+`mods/`; `mods/bundled.txt` selects what ships in the app. Internal UI mods
+(Settings, Palette and the other app screens) live under `mods/frame/`.
+Installed paths and panel identities stay unchanged. These source packages
+use the host guide/API contract and need no separate gallery recipe.
+The optional Context/Toolbox/Rigs/Ticket packages are not included merely because their sources share `mods/`.
 
-`npm run build` regenerates the prototype layouts and native workspace document.
+`npm run build` regenerates the production terminal-center layout. The authored
+workspace defaults live under `handlr/workspace/`; rich compositions used only
+by native tests live under `handlr/tests/fixtures/`.
 The macOS portable packager reads the native layout rather than defining a
 second center layout in its own code. It filters to bundled panels and seeds
 missing layout/document/Settings-preview files. Optional external mods are not

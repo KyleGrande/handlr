@@ -20,7 +20,7 @@ fn workspace_pointer_drag(cx: &mut gpui::TestAppContext) {
         this.folders
             .retain(|name, _| matches!(name.as_str(), "changes" | "prompt"));
         let doc = panel_workspace::Store::import(include_str!(
-            "../../handlr/prototype/workspaces/panel-workspace-native.json"
+            "../../handlr/tests/fixtures/workspace-full.json"
         ))
         .unwrap();
         let mut session =
@@ -388,12 +388,10 @@ fn workspace_palette_open(cx: &mut gpui::TestAppContext) {
         assert!(entries.iter().any(|e|e["args"]["name"]=="sample-panel" && e["name"]=="workspace.open"));
         assert!(!entries.iter().any(|e|e["args"]["name"]=="pane"));
         let mut personal = this.folders["sample-panel"].clone();
-        personal.id = "sample-personal".into();
         personal.hint.title = Some("Files".into());
-        this.folders.insert(personal.id.clone(), personal);
-        let mut backup = this.folders["files"].clone();
-        backup.id = "files-edited-12".into();
-        this.folders.insert(backup.id.clone(), backup);
+        this.folders.insert("sample-personal".into(), personal);
+        let backup = this.folders["files"].clone();
+        this.folders.insert("files-edited-12".into(), backup);
         let entries = this.panel_palette_entries();
         assert!(!entries.iter().any(|e| e["args"]["name"] == "files-edited-12"));
         assert!(entries.iter().any(|e| e["args"]["name"] == "files" && e["title"] == "Open Files (Built-in)"));
@@ -450,7 +448,7 @@ export default class extends View { render() { return div().flex().flex_col().si
 "#, json!({"id":"center","type":"block","content":{"tab":"active"}}));
     view.update_in(cx, |this, window, cx| {
         this.folders.retain(|name, _| matches!(name.as_str(), "changes" | "prompt"));
-        let doc = panel_workspace::Store::import(include_str!("../../handlr/prototype/workspaces/panel-workspace-native.json")).unwrap();
+        let doc = panel_workspace::Store::import(include_str!("../../handlr/tests/fixtures/workspace-full.json")).unwrap();
         let mut session = crate::workspace::Session::load(crate::mods::app_dir().join("workspaces/header-mode.json")).unwrap();
         session.import(doc, 0).unwrap();
         this.file_chrome = crate::workspace::default_center();
@@ -497,7 +495,7 @@ fn workspace_tab_group_native(cx: &mut gpui::TestAppContext) {
     let (view, cx) = open_window(cx, "changes", "export default () => null;",
         json!({"id":"center","type":"column","children":[]}));
     view.update_in(cx, |this, w, cx| {
-        let doc = panel_workspace::Store::import(include_str!("../../handlr/prototype/workspaces/panel-workspace-native.json")).unwrap();
+        let doc = panel_workspace::Store::import(include_str!("../../handlr/tests/fixtures/workspace-full.json")).unwrap();
         let mut session = crate::workspace::Session::load(crate::mods::app_dir().join("workspaces/tab-groups.json")).unwrap();
         session.import(doc, 0).unwrap();
         this.file_chrome = crate::workspace::default_center();
@@ -691,7 +689,7 @@ fn workspace_occupied_dock_preview(cx: &mut gpui::TestAppContext) {
             eprintln!("occupied dock {edge:?}, {source:?}");
             view.update_in(cx, |this, w, cx| {
                 this.folders.retain(|name, _| matches!(name.as_str(), "changes" | "prompt"));
-                let doc = panel_workspace::Store::import(include_str!("../../handlr/prototype/workspaces/panel-workspace-native.json")).unwrap();
+                let doc = panel_workspace::Store::import(include_str!("../../handlr/tests/fixtures/workspace-full.json")).unwrap();
                 let mut engine = Engine::new(doc).unwrap();
                 engine.apply(Transaction { expected_revision: 0, commands: vec![
                     Command::MoveGroup { group_id: "prototype-navigation-group".into(), edge, index: 0 },
@@ -762,7 +760,7 @@ fn workspace_terminal_continuity(cx: &mut gpui::TestAppContext) {
         this.folders.retain(|name, _| name == "changes");
         this.model = crate::model::Model::default();
         this.model.add_space("space", "test", "/", super::Tab::new("tab", "", "terminal", "probe"));
-        let doc = panel_workspace::Store::import(include_str!("../../handlr/prototype/workspaces/panel-workspace-native.json")).unwrap();
+        let doc = panel_workspace::Store::import(include_str!("../../handlr/tests/fixtures/workspace-full.json")).unwrap();
         let mut session = crate::workspace::Session::load(crate::mods::app_dir().join("workspaces/continuity.json")).unwrap();
         session.import(doc, 0).unwrap();
         this.file_chrome = crate::workspace::default_center();
@@ -879,7 +877,7 @@ fn workspace_top_dock_reorder(cx: &mut gpui::TestAppContext) {
         Source::View("prototype-toolbox".into()), Source::Section("prototype-toolbox-section".into())] {
         for outer_band in [true, false] {
             view.update_in(cx, |this, w, cx| {
-                let doc = panel_workspace::Store::import(include_str!("../../handlr/prototype/workspaces/panel-workspace-native.json")).unwrap();
+                let doc = panel_workspace::Store::import(include_str!("../../handlr/tests/fixtures/workspace-full.json")).unwrap();
                 let mut engine = Engine::new(doc).unwrap();
                 engine.apply(Transaction { expected_revision: 0, commands: vec![
                     Command::MoveGroup { group_id: "prototype-navigation-group".into(), edge: Edge::Top, index: 0 },
