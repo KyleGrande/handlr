@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const source = await readFile(new URL('../../defaults/frame/settings/main.js', import.meta.url), 'utf8');
+const option = JSON.parse(await readFile(new URL('../../mods/machines/mod.json', import.meta.url), 'utf8')).settings.find(item => item.id === 'core-session');
+const source = await readFile(new URL('../../mods/frame/settings/main.js', import.meta.url), 'utf8');
 function harness(raw) {
   const nodes = [];
   const element = () => {
@@ -38,9 +39,9 @@ function harness(raw) {
 for (const [before, after] of [[undefined, 'shared'], ['shared', 'own'], ['own', 'shared']]) {
   test(`session switch persists ${before ?? 'default'} → ${after} and preserves layout preferences`, async () => {
     const h = harness(JSON.stringify({ font_size: 17, ...(before ? { core_session: before } : {}) }));
-    h.view.coreSession({});
+    h.view.modSetting({}, { id: 'machines' }, option);
     let pending;
-    h.nodes.find(n => n.id === 'st-core-session').click(null, {
+    h.nodes.find(n => n.id === 'st-mod-option-machines-core-session').click(null, {
       spawn: fn => { pending = fn({ notify() {} }); },
     });
     await pending;
