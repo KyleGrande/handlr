@@ -139,16 +139,19 @@ impl Render for WorkspaceFloat {
                         .get(&group)
                         .cloned()
                         .or_else(|| owner.workspace_float_node(&group).ok())?;
+                    let mut rendered_dividers = HashSet::new();
+                    let scope = corners::Scope::root(node.window_blur, c("canvas"));
                     Some(
                         div()
                             .relative()
                             .size_full()
                             .flex()
                             .flex_col()
-                            .child(owner.render_node(&node, &HashSet::new(), None, cx))
+                            .child(owner.render_node(&node, &HashSet::new(), None, scope, &mut rendered_dividers, cx))
                             .children(owner.render_overlays(
                                 window.viewport_size(),
                                 window.window_handle(),
+                                &mut rendered_dividers,
                                 cx,
                             )),
                     )

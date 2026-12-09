@@ -1,6 +1,6 @@
 # Glass material study
 
-The Settings control is implemented in `defaults/frame/settings/main.js`.
+The Settings control is implemented in `mods/frame/settings/main.js`.
 `glass.js` owns per-layout preference and restoration in the mod-owned
 `glass.json` file. A copy runs inside bundled tabs so theme/accessibility changes
 continue to update the material after Settings closes. Preset styling and
@@ -15,12 +15,12 @@ blur changes had no effect in Handlr. This restores existing layout behavior
 without adding native fields. A regression test covers normal/maximized layouts
 and reverting to opaque defaults.
 
-Settings → Look → Glass starts off. It is available on macOS layouts using
+Settings → Handlr → Glass starts off. It is available on macOS layouts using
 bundled tabs, including Handlr. Shipped layouts are copied before enabling;
 personal layouts retain their composition, theme and unrelated colors. Glass
 and Seamless can be enabled independently or together. In the combined mode,
-Seamless clears panel fills, outlines and card shadows while Glass keeps the
-frost and focused-terminal fill. Disabling either keeps the other active.
+Seamless clears panel fills and outlines while Glass keeps floating terminal
+cards, dark-mode shadows and the frost. Disabling either keeps the other active.
 Disabling Glass restores fields
 it still owns, preserving independent color, opacity, blur and structural edits.
 The file writes use compare-and-swap guards and a write-ahead restoration journal.
@@ -67,15 +67,16 @@ The reference palettes are Atom One Dark and Paper. Supply existing theme JSON
 files with `--dark-theme` and `--light-theme` to study another palette. Text,
 selection, focus and custom border colors stay under theme control. Glass lifts
 the dark background tint 10% toward white to avoid black terminal wells. Its
-backdrop uses 24% tint in dark themes and 18% in light themes; canvas adds
-2% and chrome 6%. Panel surfaces use 14%. Resting terminal backgrounds use 10%
-per paint pass (two passes), over a `surface` card background. Only the focused
-terminal gets a 70% tinted `focus_background` on its frame. The renderer follows
+backdrop ranges from 24–47% tint in dark themes and 82–87% in light themes.
+The denser light frost keeps white surfaces near white over dark desktop content;
+canvas adds 2% and chrome 6%. Panel surfaces use 14%. Resting terminal frames
+use about 30% tint and focused frames use 37%, with transparent terminal
+background paint passes so the rounded frame corners remain visible. The renderer follows
 focus immediately; mods do not poll focus or rewrite layout files on clicks.
 Glyphs and explicitly colored application cells stay opaque. Popovers and
 raised controls retain dense fills for readability.
 
-Terminal cards use soft shadows and 12px corners. Their background, focused
+Terminal cards use 12px corners and, in dark mode, soft shadows. Their background, focused
 background, shadow and radius are journaled; disabling Glass restores prior
 values and preserves independent edits without replaying layout structure.
 Opaque accessibility fallback restores the authored pane fills.
@@ -104,7 +105,7 @@ The opaque variant disables root blur and makes all material fills opaque.
 - `src/terminal.rs` and `src/vt.rs`: terminal opacity affects background painting;
   the terminal palette uses background RGB. Glass lifts dark background RGB slightly while keeping foreground and ANSI
   colors unchanged; terminal opacity applies only to background painting.
-- `defaults/frame/settings/main.js`: Seamless saves its own color overrides and
+- `mods/frame/settings/main.js`: Seamless saves its own color overrides and
   restores only values it still owns. Glass layers its material over the
   independently owned Seamless preference and remains active after Settings
   closes. Toggling Seamless refreshes Glass without recapturing styled colors.
@@ -196,3 +197,82 @@ The Glass controller reads the existing `seamless` preference and clears
 chrome/surface/border colors plus its own card shadows in combined mode. The
 focused-terminal fill stays denser. Restoration remains independent, and
 reduced-transparency fallback still uses an opaque window and terminal fill.
+
+
+### Background strength (2026-11-17)
+
+Settings → Handlr → Glass background uses an existing mod Slider, saved as
+`layouts.<name>.background` (0–100) in the mod-owned `glass.json`. Missing values
+use 100. At 0, the backdrop uses 24% dark / 82% light tint; at
+100, the default, it composites the former resting terminal's surface and two
+background paint passes into that tint (about 47% dark / 87% light). This gives
+Seamless panel text a denser backdrop while panel outlines remain hidden.
+Intermediate values blend that added material linearly. The percentage describes
+strength within this range, not absolute window opacity. Reduced-transparency
+fallback remains opaque at every strength. The focused terminal now uses a 22%
+frame fill instead of 70%, keeping its selection visible without a solid card.
+No native settings, layout fields or APIs were added.
+
+
+### Floating cards and inactive corners (2026-11-17)
+
+Terminal cards retain their shadows in combined Glass + Seamless mode. Both
+terminal background paint passes now use zero opacity; their former fill moves
+to the rounded pane frame (30.34% resting, 37% focused). This avoids rectangular
+terminal backgrounds covering the frame's rounded corners, especially when no
+focus fill is visible. Text and explicitly colored application cells stay opaque.
+Existing frame fields and restoration journals handle the change; no native API
+or model extension is needed. The background-strength slider remains independent
+of the terminal cards' fill.
+
+
+### Independent white-frost control (2026-11-17)
+
+Light Glass now offers two sliders: Glass background retains the existing
+backdrop-strength adjustment, while White frost blends the base alpha from
+18% (the earlier clear finish) to 82% (the white finish). Both default to 100,
+so existing white-frost layouts keep their appearance. The Settings/tabs mods
+persist `background` and `frost` per layout in `glass.json`, and save both
+controls together after dragging or keyboard changes. A background-only update
+preserves the saved frost amount. Dark Glass retains its existing smoked tint;
+White frost is shown only in light mode. Opaque accessibility fallback, terminal
+card geometry and restoration ownership stay unchanged.
+
+
+### White panel surfaces and border-only attention (2026-11-17)
+
+The backdrop formula and persisted slider values stay unchanged. Light panel
+surfaces now blend from 14% alpha in Clear to 82% in White frost. Rounded terminal
+frames now blend from 90% to 98%, with the same fill whether focused or resting.
+This near-white floor is independent of the window backdrop: low slider values
+clear the surrounding glass without making the light terminal gray.
+An independent **Terminal background** slider overrides the card fill from 0%
+(reveals the window glass) to 100% (solid theme background), without changing
+glyph opacity, backdrop, or panel frost. Its optional `terminal` value is saved
+per layout; older layouts retain their material until it is changed. Pending
+slider edits are coalesced per layout and include only changed controls.
+Terminal background is also independent by appearance: `terminal_light` and
+`terminal_dark` override the legacy `terminal` fallback. At 0%, terminal cards
+add no fill and reveal exactly the surrounding window glass. This lets light
+terminals match that material while preserving an existing dark-mode finish.
+Light terminal frames omit drop shadows: the shadow is drawn underneath the
+whole translucent card, so it darkens the interior as well as its edges. Dark
+glass retains its existing shadow. The authored shadow still restores when
+Glass is disabled, and independent shadow edits remain protected.
+The header rounds its outward corners to the authored frame radius minus the
+active border width, so its fill stays within the highlighted frame at either
+header position.
+Dark cards retain their 30.34% fill. Terminal frame hover reuses the existing
+authored focus-border color without changing border width or card fill; no
+new layout field or mod API is added. Rounded corners and floating shadows remain.
+
+
+### Both sliders in either appearance (2026-11-20)
+
+Remove the light-only visibility guard from the frost control. Both sliders
+now appear whenever Glass is enabled. In light appearance it is White frost;
+in dark appearance it is Glass frost and adjusts smoked material. Dark base
+alpha ranges from 8–24%, panel surfaces from 4–14%, and terminal cards from
+10–30.34%. At 100%, dark appearance stays exactly as before. Missing preferences
+still default to 100; light material and current saved values stay unchanged.
+Opaque accessibility fallback ignores both sliders as before.

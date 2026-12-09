@@ -286,12 +286,15 @@ pub fn default_center() -> Node {
     // drift into a separate terminal theme. Only placement IDs are different.
     let main: serde_json::Value = serde_json::from_str(include_str!("../defaults/layouts/main.json"))
         .expect("shipped main layout is valid JSON");
-    let work = &main["children"][1];
-    let mut tabs = work["children"][0].clone();
-    tabs["id"] = json!(format!("{PREFIX}tabs"));
-    let mut body = work["children"][1].clone();
-    let mut terminal = body["children"][0].clone();
-    terminal["id"] = json!(format!("{PREFIX}active-tab"));
+    let layout: Node = serde_json::from_value(main.clone()).expect("shipped main layout is valid");
+    let mut tabs = layout.find("tabs").expect("shipped tab bar").clone();
+    tabs.id = format!("{PREFIX}tabs");
+    // Handlr workspaces retain their dock controls and glass controller.
+    tabs.kind = crate::layout::Kind::Block { content: Content::Mod { name: "tabs".into(), props: Value::Null } };
+    let mut terminal = layout.find("main").expect("shipped active tab").clone();
+    terminal.id = format!("{PREFIX}active-tab");
+    let mut body = serde_json::to_value(layout.find("sheet").expect("shipped terminal sheet"))
+        .expect("terminal sheet serializes");
     body["id"] = json!(format!("{PREFIX}terminal-body"));
     body["children"] = json!([terminal]);
     node(json!({"id":format!("{PREFIX}center"),"type":"column","resizable":false,
@@ -336,7 +339,7 @@ mod header_mode_tests {
 
     #[test]
     fn no_headers_reclaims_height_without_changing_saved_state_or_group_tabs() {
-        let mut document = Store::import(include_str!("../handlr/prototype/workspaces/panel-workspace-native.json")).unwrap();
+        let mut document = Store::import(include_str!("../handlr/tests/fixtures/workspace-full.json")).unwrap();
         document.groups[0].views[0].sections[0].collapsed = true;
         let saved = serde_json::to_value(&document).unwrap();
         let normal = project(&document, &default_center()).unwrap();

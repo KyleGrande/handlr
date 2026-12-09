@@ -3,7 +3,7 @@ import { copyFile, mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { glassMaterial } from '../../defaults/frame/settings/glass-state.js';
+import { glassMaterial, glassCardFill } from '../../mods/frame/settings/glass-state.js';
 
 const root = new URL('../../', import.meta.url);
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
@@ -30,7 +30,7 @@ export function materialTheme(palette, glass) {
   const bg = palette.background;
   const baseline = { background: bg, canvas: bg, chrome: bg, surface: bg, popover: bg, raised: bg, ...colors };
   const { window_blur, terminal_opacity, ...material } = glassMaterial(baseline, glass);
-  return { ...structuredClone(palette), colors: { ...colors, ...material, 'glass-focus': material.background.slice(0, 7) + 'b3' } };
+  return { ...structuredClone(palette), colors: { ...colors, ...material, 'glass-rest': glassCardFill(material.background), 'glass-focus': glassCardFill(material.background) } };
 }
 
 export function prototypeLayout(layout, material) {
@@ -43,11 +43,11 @@ export function prototypeLayout(layout, material) {
   out.window_blur = material === 'glass';
   out.theme = { dark: `glass-study-${material}-dark`, light: `glass-study-${material}-light` };
   // Match the translucent resting terminals in the Settings controller.
-  out.terminal_opacity = material === 'glass' ? 0.10 : 1;
+  out.terminal_opacity = material === 'glass' ? 0 : 1;
   // A light panel tint adds separation without hiding the desktop.
   const panels = node => {
     if (node.content?.pane) {
-      node.content.pane.background = 'surface';
+      node.content.pane.background = material === 'glass' ? 'glass-rest' : 'surface';
       if (material === 'glass') {
         node.content.pane.shadow = 'sm'; node.content.pane.radius = 12;
         node.content.pane.focus_background = 'glass-focus';
@@ -61,8 +61,8 @@ export function prototypeLayout(layout, material) {
 
 export async function preparePrototype({ platform = process.platform, dark, light = paper } = {}) {
   dark ??= await json(new URL('defaults/themes/atom-one-dark.json', root));
-  const layout = await json(new URL('handlr/prototype/layouts/panel-workspace-native.json', root));
-  const workspace = await json(new URL('handlr/prototype/workspaces/panel-workspace-native.json', root));
+  const layout = await json(new URL('handlr/workspace/layouts/panel-workspace-native.json', root));
+  const workspace = await json(new URL('handlr/workspace/workspaces/panel-workspace-native.json', root));
   // Match the portable Handlr seed: optional external panels are not installed
   // into a new scratch home. Preserve IDs and the remaining composition.
   const bundled = new Set(['files', 'changes', 'spaces', 'agents']);
@@ -92,7 +92,7 @@ export async function preparePrototype({ platform = process.platform, dark, ligh
   await mkdir(join(home, 'workspaces'));
   const write = (path, value) => writeFile(join(home, path), JSON.stringify(value, null, 2) + '\n');
   await write('workspaces/Handlr.json', workspace);
-  await copyFile(new URL('handlr/prototype/layouts/panel-workspace-native.svg', root), join(home, 'layouts/panel-workspace-native.svg'));
+  await copyFile(new URL('handlr/workspace/layouts/panel-workspace-native.svg', root), join(home, 'layouts/panel-workspace-native.svg'));
   for (const [name, theme] of Object.entries(themes)) await write(`themes/${name}.json`, theme);
   for (const material of ['opaque', ...(platform === 'darwin' ? ['glass'] : [])]) {
     await write(`layouts/glass-study-${material}.json`, prototypeLayout(layout, material));
