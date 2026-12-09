@@ -17,6 +17,14 @@ Actions use the current selection unless you give an explicit target.
 Some actions close terminals; read their descriptions before running them.
 Mods can add their own actions, which are not listed here.
 
+## `workspace.remember`
+
+Read or set automatic panel arrangements per space; defaults off, retains associations when disabled.
+
+| Argument | Required |
+|---|---|
+| `enabled` | no |
+
 ## `workspace.reveal`
 
 Go to an already open workspace panel without creating or reopening it.
@@ -110,12 +118,14 @@ No arguments.
 
 ## `workspace.import`
 
-Validate/import a local workspace document as one undoable transaction.
+Validate/import a local workspace document as one undoable transaction; optional context guards reject a late import after navigation.
 
 | Argument | Required |
 |---|---|
 | `expected_revision` | yes |
 | `document` | yes |
+| `expected_space` | no |
+| `expected_workspace` | no |
 
 ## `space.new`
 
@@ -193,12 +203,13 @@ Rename a tab (asks the person when no name; an empty name: called by its number 
 
 ## `tab.move`
 
-Move a tab to a position in its space (1 = first).
+Move a tab (the active one if no id) to a position in its space (1 = first), or `by` places left (-) or right (+), wrapping.
 
 | Argument | Required |
 |---|---|
-| `id` | yes |
-| `index` | yes |
+| `id` | no |
+| `index` | no |
+| `by` | no |
 
 ## `pane.split`
 
@@ -268,7 +279,7 @@ Pin an agent to the top of the agent lists (pinned true) or unpin it (false). Pi
 
 ## `terminal.kill`
 
-End a terminal and its sub-agents.
+End a terminal and its sub-agents. Spare branches whose first sub-agent has a pane or a herdr.space label. Core still applies parent-lifetime rules.
 
 | Argument | Required |
 |---|---|
@@ -340,6 +351,15 @@ Show only this pane of its tab, or all again.
 |---|---|
 | `pane` | no |
 
+## `pane.rename`
+
+Name a pane (default: the focused one; asks the person when no name; an empty name: unnamed again).
+
+| Argument | Required |
+|---|---|
+| `pane` | no |
+| `name` | no |
+
 ## `pane.focus`
 
 Focus a pane (or the pane showing a terminal).
@@ -356,6 +376,16 @@ Focus the pane or focusable mod to the "left", "right", "up" or "down".
 | Argument | Required |
 |---|---|
 | `direction` | yes |
+
+## `pane.resize`
+
+Move the border of a pane (default: the focused one) "left", "right", "up" or "down" by px (default 40), like dragging the divider.
+
+| Argument | Required |
+|---|---|
+| `direction` | yes |
+| `pane` | no |
+| `px` | no |
 
 ## `pane.swap`
 
@@ -394,12 +424,13 @@ Select a terminal's whole screen and scrollback (default: the focused one), read
 
 ## `terminal.select`
 
-Start a terminal selection (default: the focused one), replacing the old selection. at defaults to "cursor" or takes {row, col}: zero-based cells, rows from the top of the history including the active screen. mode is "cell" (default), "word" or "line" (like double/triple click). Mods read the inclusive endpoints from focused().selection or terminals(); selection.end is the moving end.
+Start a terminal selection (default: the focused one), replacing the old selection. at defaults to "cursor" or takes {row, col}: zero-based cells, rows from the top of the history including the active screen. mode is "cell" (default), "word" or "line" (like double/triple click). With to: {row, col}, the endpoints are exact and the view follows to. Line mode with to selects whole screen rows. Mods read the inclusive endpoints from focused().selection or terminals(); selection.end is the moving end.
 
 | Argument | Required |
 |---|---|
 | `terminal` | no |
 | `at` | no |
+| `to` | no |
 | `mode` | no |
 
 ## `terminal.adjust_selection`
@@ -434,6 +465,15 @@ Scroll a terminal's view of its history (default: the focused one). Give exactly
 | `lines` | no |
 | `pages` | no |
 | `to` | no |
+| `terminal` | no |
+
+## `terminal.send_key`
+
+Send one key in keys.json syntax, such as ctrl-b, to a terminal (default: the focused one). It uses the program's current keyboard mode and goes through the same connection as typing. The terminal must have a view.
+
+| Argument | Required |
+|---|---|
+| `keys` | yes |
 | `terminal` | no |
 
 ## `terminal.paste`
@@ -474,6 +514,14 @@ Show the previous agent.
 
 No arguments.
 
+## `agent.select`
+
+Show an agent by position (1 = first), in the same navigation order as `agent.next`.
+
+| Argument | Required |
+|---|---|
+| `index` | yes |
+
 ## `layout.switch`
 
 Show a layout (layouts/<name>.json), or the next one.
@@ -484,7 +532,7 @@ Show a layout (layouts/<name>.json), or the next one.
 
 ## `layout.clone`
 
-Duplicate a layout as <name>-copy (or as), then show it.
+Duplicate and show a layout, using the requested destination or the next available copy name.
 
 | Argument | Required |
 |---|---|
@@ -621,7 +669,7 @@ No arguments.
 
 ## `app.settings`
 
-Open the settings (section: look, alerts, updates).
+Open Settings. Sections are look, machines, alerts, updates, privacy, and keyboard (macOS only).
 
 | Argument | Required |
 |---|---|
@@ -629,7 +677,13 @@ Open the settings (section: look, alerts, updates).
 
 ## `app.check_updates`
 
-Look for a newer Herdr and herdr-core now.
+Look for a newer Herdr and herdr-core now, even when automatic checks are off.
+
+No arguments.
+
+## `app.download_update`
+
+Download an available Herdr update and stage it for restart.
 
 No arguments.
 
@@ -674,6 +728,12 @@ No arguments.
 ## `app.update`
 
 Restart into the update Herdr downloaded (your terminals keep running).
+
+No arguments.
+
+## `app.restart`
+
+Restart Herdr without requiring a downloaded update (your terminals keep running).
 
 No arguments.
 
