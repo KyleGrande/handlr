@@ -10,6 +10,9 @@ prerelease is available from [GitHub Releases](https://github.com/KyleGrande/han
 Download and extract the ZIP, then move `Handlr.app` into Applications.
 The build is ad-hoc signed and is not Apple-notarized.
 It uses `~/Library/Application Support/Handlr` for its own data and Core session.
+For releases with a Windows x64 ZIP, extract it and open `Handlr.cmd` inside
+the extracted Handlr folder. The Windows build is unsigned and uses
+`%LOCALAPPDATA%\Handlr` by default.
 All mod sources live under [`mods/`](mods/README.md), including bundled panels
 and internal UI. Context, Toolbox, Rigs and Ticket remain optional installations;
 `mods/bundled.txt` explicitly selects the app-provided panel packages.
@@ -44,9 +47,10 @@ The inherited upstream release workflow is gated to the upstream repository.
 
 To prepare a Handlr download, push a `handlr-v<version>` tag matching the
 version in `Cargo.toml` after the release checks in [AGENTS.md](AGENTS.md).
-The **Handlr downloads** workflow builds the Apple Silicon ZIP and attaches it
-with its SHA-256 checksum to a draft prerelease. Review the draft, add release
-notes, and publish it to make the files available on GitHub Releases.
+The **Handlr downloads** workflow builds Apple Silicon and Windows x64 ZIPs
+and attaches each successful build with its SHA-256 checksum to a draft
+prerelease. Review the assets, add release notes, and publish it on GitHub
+Releases.
 Run the workflow manually from the Actions tab to verify packaging before tagging.
 
 ## Attribution
