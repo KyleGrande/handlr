@@ -874,7 +874,10 @@ export default class Settings extends View {
     const s = settings(), p = this.person;
     return v_flex().w_full()
       .child(this.heading(t, "Workspace"))
-      .child(this.row(t, "Layouts", "Saved arrangements and automatic layouts per space.", this.button(t, "st-handlr-layouts", "Settings ›", (_e, cx) => this.selectMod("layouts", cx))))
+      .child(this.row(t, "Layouts", "Saved arrangements and automatic layouts per space.", this.button(t, "st-handlr-layouts", "Open layouts", () => {
+        closeOverlay(props()?.overlay);
+        run("mod.open", { name: "layouts" });
+      })))
       .child(this.row(t, "Machines", "Connections and Handlr’s Core session.", this.button(t, "st-handlr-machines", "Settings ›", (_e, cx) => this.selectMod("machines", cx))))
       .child(this.row(t, "Tabs", "Window-bar and terminal-tab controls.", this.button(t, "st-handlr-tabs", "Settings ›", (_e, cx) => this.selectMod("tabs", cx))))
       .child(this.heading(t, "Appearance"))

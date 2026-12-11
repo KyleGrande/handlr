@@ -254,6 +254,10 @@ test("the Layout card follows a pick and brings its options with it", () => {
     for (const id of ["st-seamless", "st-glass", "st-no-headers", "st-handlr-layouts"]) {
       expect(control(handlr, id)).toBeDefined();
     }
+    const layoutsButton = control(handlr, "st-handlr-layouts")!;
+    expect(Array.from(renderedItems(layoutsButton))).toContain("Open layouts");
+    layoutsButton.click!(null, cx);
+    expect(commands.at(-1)).toBe("mod.open");
     control(view.layoutPicker({}, cx), "st-l-example")!.click!(null, cx);
     const back = view.layoutPicker({}, cx);
     expect(control(back, "st-glass")).toBeUndefined();
