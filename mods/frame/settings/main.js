@@ -444,7 +444,7 @@ export default class Settings extends View {
     const list = this.modList ?? [];
     const body = v_flex().w_full()
       .child(this.heading(t, "Mods"))
-      .child(div().pb(16).text_size(13).line_height("19px").text_color(t.dim).child("Manage installed panels and extensions. In workspace shows or hides a panel while keeping its data and running work."))
+      .child(div().pb(16).text_size(13).line_height("19px").text_color(t.dim).child("Enable or disable panels in this workspace while keeping their data and running work."))
       .child(h_flex().gap(8).pb(14)
         .child(this.button(t, "st-mod-refresh", this.modLoading ? "Refreshing…" : "Refresh", (_e, cx) => {
           cx.spawn(async cx => { await this.loadMods(); cx.notify(); });
@@ -466,7 +466,7 @@ export default class Settings extends View {
           .when(mod.panel && Boolean(this.modWorkspace) && this.modWorkspace.name === layout()?.workspace, el => {
             const on = modPanels(this.modWorkspace.document, mod.id).length > 0;
             return el.child(v_flex().gap(4).items_center().opacity(this.modBusy ? 0.5 : 1)
-              .child(div().text_size(11).text_color(t.dim).child("In workspace"))
+              .child(div().text_size(11).text_color(t.dim).child("Enabled in workspace"))
               .child(this.toggle(t, `st-mod-enabled-${mod.id}`, on, (_e, cx) => { cx.stop_propagation(); this.setModEnabled(mod, !on, cx); })));
           })
           .when(mod.pending, el => el.child(this.button(t, `st-mod-review-${mod.id}`, "Review update", (_e, cx) => { cx.stop_propagation(); run("mod.update", { name: mod.id }); })))

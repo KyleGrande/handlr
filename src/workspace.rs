@@ -233,16 +233,17 @@ pub fn project_with_headers(
         }
     }
     // The file describes the window root before docking wraps its center.
-    // Keep its existing look and native blur on the displayed root as well:
-    // Settings and apply_blur read that root, not the nested terminal center.
-    let inherit_look = |mut root: Node| {
+    // Settings and apply_blur read the displayed root, so it carries the
+    // authored workspace name and appearance along with the docked panels.
+    let inherit_root = |mut root: Node| {
+        root.workspace = center.workspace.clone();
         root.look = center.look.clone();
         root.window_blur = center.window_blur;
         root
     };
     if let Some(id) = &document.maximized_group_id {
         return node(json!({"id":format!("{PREFIX}root"),"type":"column","background":"canvas","padding":PANEL_GAP,
-            "children":[group_node_with_headers(document,id,headers)?]})).map(inherit_look);
+            "children":[group_node_with_headers(document,id,headers)?]})).map(inherit_root);
     }
     let mut zones = std::collections::BTreeMap::new();
     for zone in &document.zones {
@@ -278,7 +279,7 @@ pub fn project_with_headers(
                         "children":[zones[&Edge::TopCenter],center,zones[&Edge::BottomCenter]]},
                     zones[&Edge::Right]]},
             zones[&Edge::Bottom]]}),
-    ).map(inherit_look)
+    ).map(inherit_root)
 }
 
 pub fn default_center() -> Node {
@@ -336,6 +337,19 @@ pub fn hide_panel_headers(document: &Workspace, layout: &mut Node) {
 #[cfg(test)]
 mod header_mode_tests {
     use super::*;
+
+    #[test]
+    fn projected_root_reports_the_active_workspace_to_settings() {
+        let mut document = Store::import(include_str!("../handlr/tests/fixtures/workspace-full.json")).unwrap();
+        let mut center = default_center();
+        center.workspace = Some("personal".into());
+        let group = document.groups[0].id.clone();
+        for maximized in [None, Some(group)] {
+            document.maximized_group_id = maximized;
+            let root = project(&document, &center).unwrap();
+            assert_eq!(serde_json::to_value(root).unwrap()["workspace"], "personal");
+        }
+    }
 
     #[test]
     fn no_headers_reclaims_height_without_changing_saved_state_or_group_tabs() {

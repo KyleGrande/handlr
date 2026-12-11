@@ -196,7 +196,7 @@ The default `sheet-tabs` bar also keeps the saved glass appearance active.
 first when installed. Open shows a panel in the current workspace (or as an
 overlay in a regular layout). Layout components are listed without an Open
 action. Refresh rereads this app home; Review panel updates opens the existing
-review flow for customized bundled panels. **In workspace** enables a panel
+review flow for customized bundled panels. **Enabled in workspace** enables a panel
 with `workspace.open`, or disables all of that mod’s open panel instances in
 one revision-checked `hide_panel` transaction. Disabling preserves panel
 identities, stored data and running work; it does not uninstall a mod. Re-enable
