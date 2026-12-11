@@ -48,6 +48,7 @@ const element: any = new Proxy({}, {
 type Rendered = {
   items: (Rendered | string)[];
   id?: string;
+  image?: string;
   click?: (event: unknown, cx: unknown) => void;
 };
 
@@ -98,6 +99,7 @@ const values: Record<string, any> = {
   h_flex: makeElement,
   v_flex: makeElement,
   svg: makeElement,
+  image: (path: string) => Object.assign(makeElement(), { image: path }),
   Popup: { new: makeElement },
   window: () => ({ platform }),
   updates: () => ({ core: { version: "0.1.22" } }),
@@ -235,6 +237,7 @@ test("the Layout card follows a pick and brings its options with it", () => {
     expect(Array.from(renderedItems(firstActive))).toContain("Zebra");
     expect(control(firstActive, "st-opt-zebra")).toBeDefined();
     expect(control(firstActive, "st-l-other-0")).toBeUndefined();
+    expect(Array.from(renderedItems(first)).some(item => typeof item !== "string" && item.image === "frame/settings/handlr-logo.png")).toBeFalse();
     expect(Array.from(renderedItems(first))).toContain("11");
     const next = control(first, "st-l-other-0");
     expect(next).toBeDefined();
@@ -254,6 +257,7 @@ test("the Layout card follows a pick and brings its options with it", () => {
     control(view.layoutPicker({}, cx), "st-l-Handlr")!.click!(null, cx);
     const handlr = activeLayout(view.layoutPicker({}, cx), "Handlr");
     expect(Array.from(renderedItems(handlr))).toContain("Active layout");
+    expect(Array.from(renderedItems(handlr)).some(item => typeof item !== "string" && item.image === "frame/settings/handlr-logo.png")).toBeTrue();
     expect(Array.from(renderedItems(handlr))).not.toContain("This layout has no options.");
     for (const id of ["st-seamless", "st-glass", "st-no-headers", "st-handlr-layouts"]) {
       expect(control(handlr, id)).toBeDefined();

@@ -606,9 +606,14 @@ export default class Settings extends View {
     const others = names.filter((name) => name !== current);
     const title = layout()?.title?.trim() || this.layoutTitle(current);
     const options = this.layoutOptionRows(t);
-    const handlrOptions = current === "Handlr" ? this.handlrLayoutOptions(t) : null;
+    const handlrActive = current === "Handlr";
+    const handlrOptions = handlrActive ? this.handlrLayoutOptions(t) : null;
+    const thumbnail = handlrActive
+      ? h_flex().w_full().h(86).items_center().justify_center()
+        .child(image("frame/settings/handlr-logo.png").w(76).h(76).flex_none())
+      : this.layoutThumbnail(t, current, 86);
     const active = h_flex().w_full().px(16).py(14).gap(16).items_center().flex_wrap()
-      .child(this.layoutTile(t, current, true, title).w(162).max_w_full().child(this.layoutThumbnail(t, current, 86)))
+      .child(this.layoutTile(t, current, true, title).w(162).max_w_full().child(thumbnail))
       .child(v_flex().flex_grow(1).flex_basis(125).min_w(0).gap(5)
         .child(h_flex().items_center().flex_wrap().gap(8)
           .child(div().text_size(15).font_semibold().text_color(t.foreground).child(title))
