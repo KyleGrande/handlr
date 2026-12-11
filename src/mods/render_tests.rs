@@ -116,7 +116,7 @@ impl Staged {
     fn wrapper(&self, entry: &str, setup: &str) -> PathBuf {
         let dir = self.0.clone();
         std::fs::write(dir.join("main.js"), format!(
-            "import Real from './{entry}/main.js'; export default class Scenario extends Real {{ init(props, cx) {{ super.init(props, cx); {setup} }} }}"
+            "import Real from './{entry}/main.js'; import {{ setShared }} from 'herdr'; export default class Scenario extends Real {{ init(props, cx) {{ super.init(props, cx); {setup} }} }}"
         )).unwrap();
         dir
     }
@@ -1479,14 +1479,21 @@ fn settings_sections_and_updates(cx: &mut TestAppContext) {
     cx.update(herdr_shell::init);
     let start = Instant::now();
     let staged = Staged::new();
-    for section in ["handlr", "look", "alerts", "privacy", "updates"] {
+    for section in ["look", "alerts", "privacy", "updates"] {
         let mut p = props();
         p["section"] = json!(section);
         let tree = describe(cx, &staged, "frame/settings", true, p, updates("current", "current"), None).unwrap();
-        if section == "handlr" {
-            assert!(tree.contains("st-no-headers"), "{tree}");
-            assert!(tree.contains("No Headers"), "{tree}");
-            assert!(tree.contains("st-handlr-layouts"), "{tree}");
+        assert!(!tree.contains("st-no-headers"), "{tree}");
+    }
+    for section in ["look", "handlr"] {
+        let mut p = props();
+        p["section"] = json!(section);
+        let tree = describe(cx, &staged, "frame/settings", true, p, updates("current", "current"), Some("setShared('layout', 'Handlr');")).unwrap();
+        let active = tree.find("Active layout").unwrap();
+        let theme = tree.find("\"Theme\"").unwrap();
+        for control in ["st-no-headers", "st-seamless", "st-glass", "st-handlr-mods"] {
+            let index = tree.find(control).unwrap_or_else(|| panic!("missing {control}: {tree}"));
+            assert!((active..theme).contains(&index), "{control}: {tree}");
         }
     }
     for app in ["source", "current", "ready"] {

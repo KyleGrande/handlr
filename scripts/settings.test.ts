@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 
 // What a click in the Settings window writes to settings.json, without a window or a core.
 const source = await readFile(new URL("../mods/frame/settings/main.js", import.meta.url), "utf8");
+const layoutsManifest = JSON.parse(await readFile(new URL("../mods/layouts/mod.json", import.meta.url), "utf8"));
+const machinesManifest = JSON.parse(await readFile(new URL("../mods/machines/mod.json", import.meta.url), "utf8"));
 // settings.json as the mod sees it through readTextFile / writeTextFile.
 const disk: {
   raw: string | null;
@@ -47,6 +49,7 @@ const element: any = new Proxy({}, {
 type Rendered = {
   items: (Rendered | string)[];
   id?: string;
+  image?: string;
   click?: (event: unknown, cx: unknown) => void;
 };
 
@@ -97,6 +100,7 @@ const values: Record<string, any> = {
   h_flex: makeElement,
   v_flex: makeElement,
   svg: makeElement,
+  image: (path: string) => Object.assign(makeElement(), { image: path }),
   Popup: { new: makeElement },
   window: () => ({ platform }),
   updates: () => ({ core: { version: "0.1.22" } }),
@@ -105,6 +109,7 @@ const values: Record<string, any> = {
     if (wslList instanceof Error) throw wslList;
     return wslList;
   },
+  settings: () => ({ dark: false }),
   layout: () => otherLayouts[shown.name] ?? shown,
   layouts: () => ["example", ...Object.keys(otherLayouts)],
   run: (cmd: string, args: { name: string }) => {
@@ -113,7 +118,10 @@ const values: Record<string, any> = {
   },
   layoutOptions: () => ({}),
   unavailableLayoutOptions: () => unavailable,
-  shared: () => shown.name,
+  shared: (key: string) => {
+    if (typeof key !== "string") throw new TypeError("shared needs a string key");
+    return key === "layout" ? shown.name : undefined;
+  },
   appHome: () => "/home",
   notify: (n: any) => { disk.toasts.push(n); },
   readTextFile: async () => {
@@ -221,6 +229,7 @@ test("the Layout card follows a pick and brings its options with it", () => {
   record = true;
   try {
     const view = new Settings();
+    view.person = {};
     view.previews = {};
     view.layoutTitles = Object.fromEntries(Object.entries(otherLayouts).map(([name, { title }]) => [name, title]));
     const cx = { spawn() {}, notify() {} };
@@ -229,6 +238,7 @@ test("the Layout card follows a pick and brings its options with it", () => {
     expect(Array.from(renderedItems(firstActive))).toContain("Zebra");
     expect(control(firstActive, "st-opt-zebra")).toBeDefined();
     expect(control(firstActive, "st-l-other-0")).toBeUndefined();
+    expect(Array.from(renderedItems(first)).some(item => typeof item !== "string" && item.image === "frame/settings/handlr-logo.png")).toBeFalse();
     expect(Array.from(renderedItems(first))).toContain("11");
     const next = control(first, "st-l-other-0");
     expect(next).toBeDefined();
@@ -242,12 +252,80 @@ test("the Layout card follows a pick and brings its options with it", () => {
     expect(control(active, "st-l-example")).toBeUndefined();
     expect(Array.from(renderedItems(second))).toContain("11");
 
-    otherLayouts = { "other-0": otherLayouts["other-0"], "other-1": otherLayouts["other-1"] };
+    otherLayouts = { "other-0": otherLayouts["other-0"], Handlr: { title: "Handlr" } };
     const third = Array.from(renderedItems(view.layoutPicker({}, cx)));
     expect(third).toContain("2");
+    control(view.layoutPicker({}, cx), "st-l-Handlr")!.click!(null, cx);
+    const handlr = activeLayout(view.layoutPicker({}, cx), "Handlr");
+    expect(Array.from(renderedItems(handlr))).toContain("Active layout");
+    expect(Array.from(renderedItems(handlr)).some(item => typeof item !== "string" && item.image === "frame/settings/handlr-logo.png")).toBeTrue();
+    expect(Array.from(renderedItems(handlr))).not.toContain("This layout has no options.");
+    for (const id of ["st-seamless", "st-glass", "st-no-headers", "st-handlr-mods"]) {
+      expect(control(handlr, id)).toBeDefined();
+    }
+    for (const id of ["st-handlr-layouts", "st-handlr-machines", "st-handlr-tabs"]) {
+      expect(control(handlr, id)).toBeUndefined();
+    }
+    const modsButton = control(handlr, "st-handlr-mods")!;
+    view.modDetail = "layouts";
+    view.handle = { focus() {} };
+    modsButton.click!(null, cx);
+    expect(view.section).toBe("mods");
+    expect(view.modDetail).toBeNull();
+    control(view.layoutPicker({}, cx), "st-l-example")!.click!(null, cx);
+    const back = view.layoutPicker({}, cx);
+    expect(control(back, "st-glass")).toBeUndefined();
+    expect(control(back, "st-handlr-mods")).toBeUndefined();
+    expect(control(back, "st-opt-zebra")).toBeDefined();
   } finally {
     record = false;
     otherLayouts = {};
+  }
+});
+
+test("the Layouts Settings button renders both actions and saved preferences", () => {
+  record = true;
+  try {
+    const view = new Settings();
+    view.modList = [{ ...layoutsManifest, id: "layouts", handlr: true, panel: true, openable: true, about: "Saved layouts" }];
+    const cx = { stop_propagation() {}, notify() {} };
+    const list = view.mods({});
+    control(list, "st-mod-settings-layouts")!.click!(null, cx);
+    const detail = view.mods({});
+    expect(control(detail, "st-mod-option-layouts-remember-per-space")).toBeDefined();
+    expect(control(detail, "st-mod-option-layouts-manage-layouts")).toBeDefined();
+  } finally {
+    record = false;
+  }
+});
+
+test("Mods links Machines to the built-in section and hides Settings for mods without options", async () => {
+  record = true;
+  try {
+    const view = new Settings();
+    view.handle = { focus() {} };
+    view.modList = [
+      { ...machinesManifest, id: "machines", handlr: true, panel: true, openable: true },
+      { id: "files", title: "Files", handlr: true, panel: true, openable: true, settings: [] },
+    ];
+    let loads = 0;
+    view.loadMachines = async () => { loads++; };
+    const list = view.mods({});
+    expect(control(list, "st-mod-settings-files")).toBeUndefined();
+    expect(control(list, "st-mod-open-files")).toBeDefined();
+    const pending: Promise<void>[] = [];
+    const cx = {
+      stop_propagation() {},
+      notify() {},
+      spawn: (task: (cx: { notify(): void }) => Promise<void>) => { pending.push(task(cx)); },
+    };
+    control(list, "st-mod-settings-machines")!.click!(null, cx);
+    await Promise.all(pending);
+    expect(view.section).toBe("machines");
+    expect(view.modDetail).toBeNull();
+    expect(loads).toBe(1);
+  } finally {
+    record = false;
   }
 });
 

@@ -337,13 +337,13 @@ In a panel workspace, use `do workspace.open '{"name":"files"}'` to add or revea
 
 Closed workspace panels remember their last dock, group/view, order and size across restart. `workspace.open` restores that placement before falling back to the mod default.
 
-Settings → Handlr → Seamless removes panel outlines and blends panel layers into the
+Settings → Look → Active layout → Seamless removes panel outlines and blends panel layers into the
 app background, preserving the app canvas and terminal background colors.
 Panel shells and title rows use the `surface` color so seamless mode clears
 their own fills as well as the surrounding frame.
 The Settings mod manages this color preset and restores previous colors when disabled.
-Settings → Handlr → Glass adds an opt-in frosted finish on macOS layouts using the
-bundled tabs panel, including Handlr. Bundled layouts open as personal copies.
+Settings → Look → Active layout → Glass adds an opt-in frosted finish on macOS
+when Handlr is active. Bundled layouts open as personal copies.
 Glass follows the selected theme and keeps all panels and resting terminals
 translucent, with stable terminal fills across focus and hover. Border color
 carries focus and hover (frames reuse their authored focus border color). Text stays
@@ -390,7 +390,7 @@ this per layout across restart. Detached floating windows stay independent.
 Settings → Mods → Tabs → **Hide panel buttons** hides the dock and terminal-only controls
 in both locations, preserving panel visibility and the restore snapshot.
 
-For panel workspaces, `no_headers: true` in settings.json (Settings → Handlr → No Headers)
+For panel workspaces, `no_headers: true` in settings.json (Settings → Look → Active layout → No Headers)
 hides title rows and their controls in docked and floating panels. Group tabs remain;
 turn the setting off to restore headers and drag handles. This changes presentation
 only and preserves saved panel collapse state.

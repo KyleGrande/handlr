@@ -196,7 +196,7 @@ The default `sheet-tabs` bar also keeps the saved glass appearance active.
 first when installed. Open shows a panel in the current workspace (or as an
 overlay in a regular layout). Layout components are listed without an Open
 action. Refresh rereads this app home; Review panel updates opens the existing
-review flow for customized bundled panels. **In workspace** enables a panel
+review flow for customized bundled panels. **Enabled in workspace** enables a panel
 with `workspace.open`, or disables all of that mod’s open panel instances in
 one revision-checked `hide_panel` transaction. Disabling preserves panel
 identities, stored data and running work; it does not uninstall a mod. Re-enable
@@ -1129,15 +1129,15 @@ What's about the user, never a look:
   Updating, resetting or re-syncing the layout keeps these settings.
 - `zoom` scales the whole app: terminals, mods, the layout's px sizes
   (0.5 to 3; the zoom keys change it). Write sizes as designed at zoom 1.
-- `seamless`: Settings → Handlr → Seamless hides panel outlines and blends panel layers
+- `seamless`: Settings → Look → Active layout → Seamless hides panel outlines and blends panel layers
   using transparent `colors.chrome`, `colors.surface`, and `colors.border` overrides.
   It preserves the app canvas and background colors. Panel shells and title rows
   use `surface` (rather than the terminal `background`) so their fills become
   transparent too; keep popup, selection and input colors for their controls.
   The Settings mod owns this preset and saves previous overrides in `seamless_colors`;
   turning it off restores them. Theme and appearance changes continue to work.
-- **Settings → Handlr → Glass** is an opt-in macOS finish for layouts using the
-  bundled tabs panel, including Handlr. It follows the chosen theme, frosts the
+- **Settings → Look → Active layout → Glass** is an opt-in macOS finish shown when
+  Handlr is active. It follows the chosen theme, frosts the
   workspace and terminal backgrounds, keeps text opaque, and uses dense popup fills.
   Every panel and terminal stays translucent. Terminal card fills stay the same
   when focused or hovered; focus and hover use the frame border. Frames with
@@ -1184,7 +1184,7 @@ What's about the user, never a look:
   macOS reduced transparency at most every fifteen seconds. Reduced transparency
   or a failed accessibility query selects opaque fills and disables root blur.
   Other platforms keep the control unavailable until their native UI is tested.
-- `no_headers`: `true` enables Settings → Handlr → No Headers for panel workspaces.
+- `no_headers`: `true` enables Settings → Look → Active layout → No Headers for panel workspaces.
   Panel title rows and their controls disappear, reclaiming their height; group
   navigation tabs remain. Applies live to docked and floating panels. Turn it off
   to restore headers, drag handles and actions. Saved collapse state is retained.
@@ -1827,6 +1827,8 @@ from the embedded bundle; preserve installed customization/update ownership.
 Handlr release defaults enable Spaces, Agents, Files, Changes, Machines and
 Layouts in the initial workspace; users may hide them or choose another layout.
 Context, Toolbox, Rigs and Ticket remain optional and start off.
-Settings → Handlr contains app-wide workspace/appearance controls.
-Settings → Mods → a mod name opens that mod's settings page; declarations live
-in the mod's own `mod.json`. Existing stored preference keys stay unchanged.
+With Handlr selected, Settings → Look → Active layout shows its appearance
+controls and a shortcut to the Mods list. Seamless and No Headers still use
+app-wide settings.
+Settings → Mods shows a Settings button only for mods that declare settings in
+`mod.json`. Machines opens the existing Machines section of Settings.

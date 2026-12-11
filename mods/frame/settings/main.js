@@ -9,7 +9,6 @@ import { glassEnabled, glassSupported, glassBackground, glassFrost, glassTermina
 const I = (name) => `frame/settings/${name}.svg`;
 
 const SECTIONS = [
-  { id: "handlr", title: "Handlr", icon: "handlr" },
   { id: "look", title: "Look", icon: "palette" },
   ...(window()?.platform === "macos" ? [{ id: "keyboard", title: "Keyboard", icon: "keyboard" }] : []),
   { id: "machines", title: "Machines", icon: "server" },
@@ -445,7 +444,7 @@ export default class Settings extends View {
     const list = this.modList ?? [];
     const body = v_flex().w_full()
       .child(this.heading(t, "Mods"))
-      .child(div().pb(16).text_size(13).line_height("19px").text_color(t.dim).child("Manage installed panels and extensions. In workspace shows or hides a panel while keeping its data and running work."))
+      .child(div().pb(16).text_size(13).line_height("19px").text_color(t.dim).child("Enable or disable panels in this workspace while keeping their data and running work."))
       .child(h_flex().gap(8).pb(14)
         .child(this.button(t, "st-mod-refresh", this.modLoading ? "Refreshing…" : "Refresh", (_e, cx) => {
           cx.spawn(async cx => { await this.loadMods(); cx.notify(); });
@@ -462,18 +461,19 @@ export default class Settings extends View {
       if (!group.length) continue;
       body.child(this.heading(t, title));
       for (const mod of group) {
+        const hasSettings = !mod.error && Boolean(mod.settings?.length);
         const control = h_flex().gap(8).items_center()
           .when(mod.panel && Boolean(this.modWorkspace) && this.modWorkspace.name === layout()?.workspace, el => {
             const on = modPanels(this.modWorkspace.document, mod.id).length > 0;
             return el.child(v_flex().gap(4).items_center().opacity(this.modBusy ? 0.5 : 1)
-              .child(div().text_size(11).text_color(t.dim).child("In workspace"))
+              .child(div().text_size(11).text_color(t.dim).child("Enabled in workspace"))
               .child(this.toggle(t, `st-mod-enabled-${mod.id}`, on, (_e, cx) => { cx.stop_propagation(); this.setModEnabled(mod, !on, cx); })));
           })
           .when(mod.pending, el => el.child(this.button(t, `st-mod-review-${mod.id}`, "Review update", (_e, cx) => { cx.stop_propagation(); run("mod.update", { name: mod.id }); })))
-          .when(mod.openable, el => el.child(this.button(t, `st-mod-open-${mod.id}`, "Open", (_e, cx) => { cx.stop_propagation(); this.openMod(mod); })));
-        control.child(this.button(t, `st-mod-settings-${mod.id}`, "Settings ›", (_e, cx) => { cx.stop_propagation(); this.selectMod(mod.id, cx); }));
+          .when(mod.openable, el => el.child(this.button(t, `st-mod-open-${mod.id}`, "Open", (_e, cx) => { cx.stop_propagation(); this.openMod(mod); })))
+          .when(hasSettings, el => el.child(this.button(t, `st-mod-settings-${mod.id}`, "Settings ›", (_e, cx) => { cx.stop_propagation(); this.selectMod(mod.id, cx); })));
         body.child(this.row(t, mod.title, `${mod.about} · ${mod.kind} · ${mod.id}`, control)
-          .cursor_pointer().on_click((_e, cx) => this.selectMod(mod.id, cx)));
+          .when(hasSettings, el => el.cursor_pointer().on_click((_e, cx) => this.selectMod(mod.id, cx))));
         if (mod.error) body.child(div().py(6).text_size(12).text_color(t.blocked).child(mod.error));
       }
     }
@@ -481,19 +481,22 @@ export default class Settings extends View {
   }
 
   selectMod(id, cx) {
+    if (id === "machines") return this.selectSection("machines", cx);
     this.section = "mods"; this.modDetail = id; this.modSettingsError = null;
     if (!this.modList) cx.spawn(async cx => { await this.loadMods(); cx.notify(); });
     cx.notify();
   }
 
   modSetting(t, mod, item) {
+    const id = `st-mod-option-${mod.id}-${item.id}`;
+    if (item.type === "action") {
+      const control = this.button(t, id, item.label ?? "Open", (_e, cx) => this.changeModSetting(item, undefined, cx));
+      return this.row(t, item.title, item.description, control);
+    }
     const on = item.on ?? true, off = item.off ?? false;
     const value = item.setting ? this.person[item.setting] : shared(item.shared);
     const enabled = (value ?? item.default ?? false) === on;
-    const id = `st-mod-option-${mod.id}-${item.id}`;
-    const control = item.type === "action"
-      ? this.button(t, id, item.label ?? "Open", (_e, cx) => this.changeModSetting(item, undefined, cx))
-      : this.toggle(t, id, enabled, (_e, cx) => this.changeModSetting(item, enabled ? off : on, cx));
+    const control = this.toggle(t, id, enabled, (_e, cx) => this.changeModSetting(item, enabled ? off : on, cx));
     return this.row(t, item.title, item.description, control);
   }
 
@@ -605,15 +608,21 @@ export default class Settings extends View {
     const others = names.filter((name) => name !== current);
     const title = layout()?.title?.trim() || this.layoutTitle(current);
     const options = this.layoutOptionRows(t);
+    const handlrActive = current === "Handlr";
+    const handlrOptions = handlrActive ? this.handlrLayoutOptions(t) : null;
+    const thumbnail = handlrActive
+      ? h_flex().w_full().h(86).items_center().justify_center()
+        .child(image("frame/settings/handlr-logo.png").w(76).h(76).flex_none())
+      : this.layoutThumbnail(t, current, 86);
     const active = h_flex().w_full().px(16).py(14).gap(16).items_center().flex_wrap()
-      .child(this.layoutTile(t, current, true, title).w(162).max_w_full().child(this.layoutThumbnail(t, current, 86)))
+      .child(this.layoutTile(t, current, true, title).w(162).max_w_full().child(thumbnail))
       .child(v_flex().flex_grow(1).flex_basis(125).min_w(0).gap(5)
         .child(h_flex().items_center().flex_wrap().gap(8)
           .child(div().text_size(15).font_semibold().text_color(t.foreground).child(title))
           .child(div().px(7).py(2).rounded(6).bg(t.hover).text_size(11).font_medium().text_color(t.accent).child("In use")))
-        .when(!options, (el) => el.child(div().text_size(12).text_color(t.muted).child("This layout has no options."))));
+        .when(!options && !handlrOptions, (el) => el.child(div().text_size(12).text_color(t.muted).child("This layout has no options."))));
     return v_flex().w_full().gap(26)
-      .child(this.group(t, "Layout", options ? [active, options] : [active]))
+      .child(this.group(t, "Active layout", [active, options, handlrOptions].filter(Boolean)))
       .when(others.length > 0, (el) => el.child(v_flex().w_full()
         .child(this.heading(t, "Other layouts", others.length))
         .child(h_flex().w_full().flex_wrap().gap(6)
@@ -870,13 +879,11 @@ export default class Settings extends View {
       );
   }
 
-  handlr(t, cx) {
+  handlrLayoutOptions(t) {
     const s = settings(), p = this.person;
     return v_flex().w_full()
-      .child(this.heading(t, "Workspace"))
-      .child(this.row(t, "Layouts", "Saved arrangements and automatic layouts per space.", this.button(t, "st-handlr-layouts", "Settings ›", (_e, cx) => this.selectMod("layouts", cx))))
-      .child(this.row(t, "Machines", "Connections and Handlr’s Core session.", this.button(t, "st-handlr-machines", "Settings ›", (_e, cx) => this.selectMod("machines", cx))))
-      .child(this.row(t, "Tabs", "Window-bar and terminal-tab controls.", this.button(t, "st-handlr-tabs", "Settings ›", (_e, cx) => this.selectMod("tabs", cx))))
+      .child(this.row(t, "Mods", "Manage workspace panels and their settings.",
+        this.button(t, "st-handlr-mods", "Open Mods", (_e, cx) => this.selectSection("mods", cx))))
       .child(this.heading(t, "Appearance"))
       .child(this.row(t, "Seamless", "Remove panel outlines and blend panels into the app background. Works with Glass.",
         this.toggle(t, "st-seamless", Boolean(p.seamless), (_e, cx) => this.appearancePreset(false, cx))))
@@ -1438,6 +1445,17 @@ export default class Settings extends View {
 
   // ----------------------------------------------------------------------
 
+  selectSection(section, cx) {
+    this.section = section;
+    this.modDetail = null;
+    this.picking = null;
+    this.machineEdit = null;
+    this.handle.focus();
+    if (section === "machines") cx.spawn(async cx => { await this.loadMachines(); cx.notify(); });
+    if (section === "mods") cx.spawn(async cx => { await this.loadMods(); cx.notify(); });
+    cx.notify();
+  }
+
   render(cx) {
     const t = theme();
     const u = updates();
@@ -1463,16 +1481,7 @@ export default class Settings extends View {
             .cursor_pointer()
             .bg(on ? t.raised : "#00000000")
             .hover((st) => st.bg(t.hover))
-            .on_click((_e, cx) => {
-              this.section = s.id;
-              this.modDetail = null;
-              this.picking = null;
-              this.machineEdit = null;
-              this.handle.focus();
-              if (s.id === "machines") cx.spawn(async (cx) => { await this.loadMachines(); cx.notify(); });
-              if (s.id === "mods") cx.spawn(async (cx) => { await this.loadMods(); cx.notify(); });
-              cx.notify();
-            })
+            .on_click((_e, cx) => this.selectSection(s.id, cx))
             .child(svg(I(s.icon)).size(15).text_color(on ? t.accent : t.dim))
             .child(div().flex_1().text_size(13.5).text_color(on ? t.foreground : t.muted).child(s.title))
             .when(s.id === "updates" && waiting, (el) => el.child(div().w(7).h(7).rounded(4).bg(t.accent)));
@@ -1541,9 +1550,7 @@ export default class Settings extends View {
                   .px(compact ? 14 : 28)
                   .py(compact ? 16 : 22)
                   .child(
-                    this.section === "handlr"
-                      ? this.handlr(t, cx)
-                      : this.section === "look"
+                    this.section === "look"
                       ? this.look(t, cx)
                       : this.section === "keyboard"
                         ? this.keyboard(t)

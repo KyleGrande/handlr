@@ -15,8 +15,8 @@ blur changes had no effect in Handlr. This restores existing layout behavior
 without adding native fields. A regression test covers normal/maximized layouts
 and reverting to opaque defaults.
 
-Settings → Handlr → Glass starts off. It is available on macOS layouts using
-bundled tabs, including Handlr. Shipped layouts are copied before enabling;
+Settings → Look → Active layout → Glass starts off. The control appears when
+Handlr is the active layout and uses the bundled tabs controller on macOS. Shipped layouts are copied before enabling;
 personal layouts retain their composition, theme and unrelated colors. Glass
 and Seamless can be enabled independently or together. In the combined mode,
 Seamless clears panel fills and outlines while Glass keeps floating terminal
@@ -201,7 +201,7 @@ reduced-transparency fallback still uses an opaque window and terminal fill.
 
 ### Background strength (2026-11-17)
 
-Settings → Handlr → Glass background uses an existing mod Slider, saved as
+Settings → Look → Active layout → Glass background uses an existing mod Slider, saved as
 `layouts.<name>.background` (0–100) in the mod-owned `glass.json`. Missing values
 use 100. At 0, the backdrop uses 24% dark / 82% light tint; at
 100, the default, it composites the former resting terminal's surface and two

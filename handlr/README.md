@@ -161,7 +161,7 @@ original tab. Dragging one panel out of a multi-panel stack keeps that tab shown
 
 **Settings → Mods** lists installed panels and layout components, with Toolbox,
 Context, Rigs and Ticket first when present. Open adds/reveals a panel in the
-current workspace, or opens its overlay in a regular layout. **In workspace**
+current workspace, or opens its overlay in a regular layout. **Enabled in workspace**
 shows or hides a mod’s panels without uninstalling it, deleting data, or stopping
 running work. Disabling hides all open instances in one undoable transaction;
 enabling restores an existing panel identity. The controls appear only for panel
