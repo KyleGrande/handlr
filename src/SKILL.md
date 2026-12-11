@@ -48,7 +48,7 @@ Package-managed cores are checked but updated through their package manager.
 Dismiss a core update error with its × or `overlay.close {id:"core-update-error"}`;
 it stays dismissed until the error changes or the update recovers.
 
-Handlr's Settings > Machines includes `core_session` in settings.json:
+Handlr's Settings > Your herd includes `core_session` in settings.json:
 `"own"` for its separate session, `"shared"` for Herdr's default session.
 Changes apply on the next app launch; do not stop or restart either Core.
 Handlr's app home and panel layout remain separate. A custom machine transport
@@ -56,7 +56,9 @@ can expose the separate session in Herdr for access to both.
 
 ## Show something when asked
 
-New spaces and tabs are shown immediately: only create them when asked.
+New spaces and tabs are shown immediately unless the person moves elsewhere
+while the launch starts (use the returned IDs rather than assuming focus): only
+create them when asked.
 To start one the person will look at later without moving them there, pass
 `--focus false`:
 
@@ -158,7 +160,7 @@ terminal was created, not that its program started correctly. If it exits
 with a nonzero code within two seconds, the window shows an error toast with
 the exit code and last output lines.
 
-On Windows, Settings → Machines can run "This computer" inside a WSL
+On Windows, Settings → Your herd can run "This computer" inside a WSL
 distribution. Choose Restart or run `app.restart` to apply a selection; until
 then the current environment stays active. If the selected distribution lacks
 herdr-core, Setup offers to install it there. Herdr keeps WSL running after
