@@ -17,7 +17,14 @@ const run = args => {
 run(['scripts/build.mjs']); firstRunFiles(repo);
 const version = releaseVersion(readFileSync(join(repo, 'Cargo.toml'), 'utf8'));
 const before = sourceSnapshot(repo);
-run(['scripts/toolchain.mjs', 'cargo', 'build', '--release', '--locked', '--manifest-path', '../Cargo.toml']);
+const cargoArgs = ['build', '--release', '--locked', '--manifest-path', '../Cargo.toml'];
+if (process.argv.includes('--system-toolchain')) {
+  const result = spawnSync('cargo', cargoArgs, { cwd: root, env, stdio: 'inherit' });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`Cargo build failed (${result.status}).`);
+} else {
+  run(['scripts/toolchain.mjs', 'cargo', ...cargoArgs]);
+}
 if (sourceSnapshot(repo).fingerprint !== before.fingerprint) throw new Error('Sources changed during compilation; rebuild before packaging.');
 const binary = join(env.CARGO_TARGET_DIR, 'release/herdr-app');
 writeFileSync(join(dirname(binary), 'handlr-build-info.json'), JSON.stringify({ version, source_fingerprint: before.fingerprint, binary_id: executableId(binary) }, null, 2) + '\n');

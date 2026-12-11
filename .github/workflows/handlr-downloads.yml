@@ -1,0 +1,127 @@
+name: Handlr downloads
+
+on:
+  push:
+    tags: ['handlr-v*']
+  pull_request:
+    paths:
+      - .github/workflows/handlr-downloads.yml
+      - handlr/scripts/prepare-release.mjs
+      - handlr/scripts/package-macos.mjs
+      - handlr/scripts/public-launcher.mjs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: handlr-downloads-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.repository == 'KyleGrande/handlr'
+    runs-on: macos-15
+    timeout-minutes: 45
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Record the build commit
+        id: source
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: '1.95.0'
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: '0.16.0'
+      - name: Check release tag
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { releaseVersion } from "./handlr/scripts/release-config.mjs";
+            console.log(releaseVersion(readFileSync("Cargo.toml", "utf8")));
+          ')
+          if [[ "$GITHUB_REF_NAME" != "handlr-v$version" ]]; then
+            echo "Expected handlr-v$version, got $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+      - name: Build and verify the Apple Silicon download
+        run: |
+          npm --prefix handlr run release:prepare -- --system-toolchain
+          cd handlr/dist/public
+          unzip -tq Handlr-macos-arm64.zip
+          shasum -a 256 -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Handlr-macos-arm64
+          path: |
+            handlr/dist/public/Handlr-macos-arm64.zip
+            handlr/dist/public/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+
+  draft:
+    needs: package
+    if: >-
+      github.repository == 'KyleGrande/handlr' && github.event_name == 'push'
+      && github.ref_type == 'tag' && github.actor == 'KyleGrande'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Handlr-macos-arm64
+          path: dist
+      - name: Attach downloads to a draft prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_COMMIT: ${{ needs.package.outputs.commit }}
+        working-directory: dist
+        run: |
+          tag="$GITHUB_REF_NAME"
+          tagged_commit=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)
+          if [[ "$tagged_commit" != "$BUILD_COMMIT" ]]; then
+            echo "The tag moved after this build started." >&2
+            exit 1
+          fi
+          sha256sum --check SHA256SUMS.txt
+
+          if ! release=$(gh release view "$tag" --json isDraft,assets,url); then
+            gh release create "$tag" --verify-tag --draft --prerelease \
+              --title "Handlr ${tag#handlr-v} (macOS Apple Silicon)" \
+              --notes "Download Handlr-macos-arm64.zip, extract it, and move Handlr.app into Applications. This Apple Silicon build is ad-hoc signed. macOS may require approval in System Settings → Privacy & Security."
+            release=$(gh release view "$tag" --json isDraft,assets,url)
+          fi
+          if [[ $(jq -r .isDraft <<< "$release") != true ]]; then
+            echo "The release for $tag is already published." >&2
+            exit 1
+          fi
+          pending=()
+          for file in Handlr-macos-arm64.zip SHA256SUMS.txt; do
+            asset=$(jq -c --arg name "$file" '.assets[] | select(.name == $name)' <<< "$release")
+            if [[ -z "$asset" ]]; then
+              pending+=("$file")
+              continue
+            fi
+            digest=$(jq -r .digest <<< "$asset")
+            if [[ "$digest" != "sha256:$(sha256sum "$file" | cut -d ' ' -f 1)" ]]; then
+              echo "Draft asset $file differs from this build. Review the draft before publishing." >&2
+              exit 1
+            fi
+          done
+          if (( ${#pending[@]} > 0 )); then
+            gh release upload "$tag" "${pending[@]}"
+          fi
+          echo "[Review the draft prerelease]($(jq -r .url <<< "$release"))" >> "$GITHUB_STEP_SUMMARY"

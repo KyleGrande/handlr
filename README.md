@@ -42,6 +42,13 @@ Handlr's local packaging uses a separate bundle identifier (`dev.handlr.app`)
 and its own icon. It does not enable Herdr's automatic release updater.
 The inherited upstream release workflow is gated to the upstream repository.
 
+To prepare a Handlr download, push a `handlr-v<version>` tag matching the
+version in `Cargo.toml` after the release checks in [AGENTS.md](AGENTS.md).
+The **Handlr downloads** workflow builds the Apple Silicon ZIP and attaches it
+with its SHA-256 checksum to a draft prerelease. Review the draft, add release
+notes, and publish it to make the files available on GitHub Releases.
+Run the workflow manually from the Actions tab to verify packaging before tagging.
+
 ## Attribution
 
 Based on Herdr by its original contributors. The upstream Apache-2.0 license,
