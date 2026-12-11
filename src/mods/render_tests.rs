@@ -1491,7 +1491,7 @@ fn settings_sections_and_updates(cx: &mut TestAppContext) {
         let tree = describe(cx, &staged, "frame/settings", true, p, updates("current", "current"), Some("setShared('layout', 'Handlr');")).unwrap();
         let active = tree.find("Active layout").unwrap();
         let theme = tree.find("\"Theme\"").unwrap();
-        for control in ["st-no-headers", "st-seamless", "st-glass", "st-handlr-layouts"] {
+        for control in ["st-no-headers", "st-seamless", "st-glass", "st-handlr-mods"] {
             let index = tree.find(control).unwrap_or_else(|| panic!("missing {control}: {tree}"));
             assert!((active..theme).contains(&index), "{control}: {tree}");
         }

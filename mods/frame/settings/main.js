@@ -880,13 +880,8 @@ export default class Settings extends View {
   handlrLayoutOptions(t) {
     const s = settings(), p = this.person;
     return v_flex().w_full()
-      .child(this.heading(t, "Workspace"))
-      .child(this.row(t, "Layouts", "Saved arrangements and automatic layouts per space.", this.button(t, "st-handlr-layouts", "Open layouts", () => {
-        closeOverlay(props()?.overlay);
-        run("mod.open", { name: "layouts" });
-      })))
-      .child(this.row(t, "Machines", "Connections and Handlr’s Core session.", this.button(t, "st-handlr-machines", "Settings ›", (_e, cx) => this.selectMod("machines", cx))))
-      .child(this.row(t, "Tabs", "Window-bar and terminal-tab controls.", this.button(t, "st-handlr-tabs", "Settings ›", (_e, cx) => this.selectMod("tabs", cx))))
+      .child(this.row(t, "Mods", "Manage workspace panels and their settings.",
+        this.button(t, "st-handlr-mods", "Open Mods", (_e, cx) => this.selectSection("mods", cx))))
       .child(this.heading(t, "Appearance"))
       .child(this.row(t, "Seamless", "Remove panel outlines and blend panels into the app background. Works with Glass.",
         this.toggle(t, "st-seamless", Boolean(p.seamless), (_e, cx) => this.appearancePreset(false, cx))))
@@ -1448,6 +1443,17 @@ export default class Settings extends View {
 
   // ----------------------------------------------------------------------
 
+  selectSection(section, cx) {
+    this.section = section;
+    this.modDetail = null;
+    this.picking = null;
+    this.machineEdit = null;
+    this.handle.focus();
+    if (section === "machines") cx.spawn(async cx => { await this.loadMachines(); cx.notify(); });
+    if (section === "mods") cx.spawn(async cx => { await this.loadMods(); cx.notify(); });
+    cx.notify();
+  }
+
   render(cx) {
     const t = theme();
     const u = updates();
@@ -1473,16 +1479,7 @@ export default class Settings extends View {
             .cursor_pointer()
             .bg(on ? t.raised : "#00000000")
             .hover((st) => st.bg(t.hover))
-            .on_click((_e, cx) => {
-              this.section = s.id;
-              this.modDetail = null;
-              this.picking = null;
-              this.machineEdit = null;
-              this.handle.focus();
-              if (s.id === "machines") cx.spawn(async (cx) => { await this.loadMachines(); cx.notify(); });
-              if (s.id === "mods") cx.spawn(async (cx) => { await this.loadMods(); cx.notify(); });
-              cx.notify();
-            })
+            .on_click((_e, cx) => this.selectSection(s.id, cx))
             .child(svg(I(s.icon)).size(15).text_color(on ? t.accent : t.dim))
             .child(div().flex_1().text_size(13.5).text_color(on ? t.foreground : t.muted).child(s.title))
             .when(s.id === "updates" && waiting, (el) => el.child(div().w(7).h(7).rounded(4).bg(t.accent)));

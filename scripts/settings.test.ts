@@ -259,16 +259,22 @@ test("the Layout card follows a pick and brings its options with it", () => {
     expect(Array.from(renderedItems(handlr))).toContain("Active layout");
     expect(Array.from(renderedItems(handlr)).some(item => typeof item !== "string" && item.image === "frame/settings/handlr-logo.png")).toBeTrue();
     expect(Array.from(renderedItems(handlr))).not.toContain("This layout has no options.");
-    for (const id of ["st-seamless", "st-glass", "st-no-headers", "st-handlr-layouts"]) {
+    for (const id of ["st-seamless", "st-glass", "st-no-headers", "st-handlr-mods"]) {
       expect(control(handlr, id)).toBeDefined();
     }
-    const layoutsButton = control(handlr, "st-handlr-layouts")!;
-    expect(Array.from(renderedItems(layoutsButton))).toContain("Open layouts");
-    layoutsButton.click!(null, cx);
-    expect(commands.at(-1)).toBe("mod.open");
+    for (const id of ["st-handlr-layouts", "st-handlr-machines", "st-handlr-tabs"]) {
+      expect(control(handlr, id)).toBeUndefined();
+    }
+    const modsButton = control(handlr, "st-handlr-mods")!;
+    view.modDetail = "layouts";
+    view.handle = { focus() {} };
+    modsButton.click!(null, cx);
+    expect(view.section).toBe("mods");
+    expect(view.modDetail).toBeNull();
     control(view.layoutPicker({}, cx), "st-l-example")!.click!(null, cx);
     const back = view.layoutPicker({}, cx);
     expect(control(back, "st-glass")).toBeUndefined();
+    expect(control(back, "st-handlr-mods")).toBeUndefined();
     expect(control(back, "st-opt-zebra")).toBeDefined();
   } finally {
     record = false;

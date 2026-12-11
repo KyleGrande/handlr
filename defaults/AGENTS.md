@@ -1827,9 +1827,8 @@ from the embedded bundle; preserve installed customization/update ownership.
 Handlr release defaults enable Spaces, Agents, Files, Changes, Machines and
 Layouts in the initial workspace; users may hide them or choose another layout.
 Context, Toolbox, Rigs and Ticket remain optional and start off.
-With Handlr selected, Settings → Look → Active layout shows its workspace shortcuts
-and appearance controls. Seamless and No Headers still use app-wide settings.
-Open layouts in that card opens the Layouts window for saved panel arrangements
-and the Remember layout per space toggle.
+With Handlr selected, Settings → Look → Active layout shows its appearance
+controls and a shortcut to the Mods list. Seamless and No Headers still use
+app-wide settings.
 Settings → Mods → a mod name opens that mod's settings page; declarations live
 in the mod's own `mod.json`. Existing stored preference keys stay unchanged.
