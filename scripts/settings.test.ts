@@ -105,6 +105,7 @@ const values: Record<string, any> = {
     if (wslList instanceof Error) throw wslList;
     return wslList;
   },
+  settings: () => ({ dark: false }),
   layout: () => otherLayouts[shown.name] ?? shown,
   layouts: () => ["example", ...Object.keys(otherLayouts)],
   run: (cmd: string, args: { name: string }) => {
@@ -221,6 +222,7 @@ test("the Layout card follows a pick and brings its options with it", () => {
   record = true;
   try {
     const view = new Settings();
+    view.person = {};
     view.previews = {};
     view.layoutTitles = Object.fromEntries(Object.entries(otherLayouts).map(([name, { title }]) => [name, title]));
     const cx = { spawn() {}, notify() {} };
@@ -242,9 +244,20 @@ test("the Layout card follows a pick and brings its options with it", () => {
     expect(control(active, "st-l-example")).toBeUndefined();
     expect(Array.from(renderedItems(second))).toContain("11");
 
-    otherLayouts = { "other-0": otherLayouts["other-0"], "other-1": otherLayouts["other-1"] };
+    otherLayouts = { "other-0": otherLayouts["other-0"], Handlr: { title: "Handlr" } };
     const third = Array.from(renderedItems(view.layoutPicker({}, cx)));
     expect(third).toContain("2");
+    control(view.layoutPicker({}, cx), "st-l-Handlr")!.click!(null, cx);
+    const handlr = activeLayout(view.layoutPicker({}, cx), "Handlr");
+    expect(Array.from(renderedItems(handlr))).toContain("Active layout");
+    expect(Array.from(renderedItems(handlr))).not.toContain("This layout has no options.");
+    for (const id of ["st-seamless", "st-glass", "st-no-headers", "st-handlr-layouts"]) {
+      expect(control(handlr, id)).toBeDefined();
+    }
+    control(view.layoutPicker({}, cx), "st-l-example")!.click!(null, cx);
+    const back = view.layoutPicker({}, cx);
+    expect(control(back, "st-glass")).toBeUndefined();
+    expect(control(back, "st-opt-zebra")).toBeDefined();
   } finally {
     record = false;
     otherLayouts = {};

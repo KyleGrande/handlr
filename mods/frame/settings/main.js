@@ -9,7 +9,6 @@ import { glassEnabled, glassSupported, glassBackground, glassFrost, glassTermina
 const I = (name) => `frame/settings/${name}.svg`;
 
 const SECTIONS = [
-  { id: "handlr", title: "Handlr", icon: "handlr" },
   { id: "look", title: "Look", icon: "palette" },
   ...(window()?.platform === "macos" ? [{ id: "keyboard", title: "Keyboard", icon: "keyboard" }] : []),
   { id: "machines", title: "Machines", icon: "server" },
@@ -605,15 +604,16 @@ export default class Settings extends View {
     const others = names.filter((name) => name !== current);
     const title = layout()?.title?.trim() || this.layoutTitle(current);
     const options = this.layoutOptionRows(t);
+    const handlrOptions = current === "Handlr" ? this.handlrLayoutOptions(t) : null;
     const active = h_flex().w_full().px(16).py(14).gap(16).items_center().flex_wrap()
       .child(this.layoutTile(t, current, true, title).w(162).max_w_full().child(this.layoutThumbnail(t, current, 86)))
       .child(v_flex().flex_grow(1).flex_basis(125).min_w(0).gap(5)
         .child(h_flex().items_center().flex_wrap().gap(8)
           .child(div().text_size(15).font_semibold().text_color(t.foreground).child(title))
           .child(div().px(7).py(2).rounded(6).bg(t.hover).text_size(11).font_medium().text_color(t.accent).child("In use")))
-        .when(!options, (el) => el.child(div().text_size(12).text_color(t.muted).child("This layout has no options."))));
+        .when(!options && !handlrOptions, (el) => el.child(div().text_size(12).text_color(t.muted).child("This layout has no options."))));
     return v_flex().w_full().gap(26)
-      .child(this.group(t, "Layout", options ? [active, options] : [active]))
+      .child(this.group(t, "Active layout", [active, options, handlrOptions].filter(Boolean)))
       .when(others.length > 0, (el) => el.child(v_flex().w_full()
         .child(this.heading(t, "Other layouts", others.length))
         .child(h_flex().w_full().flex_wrap().gap(6)
@@ -870,7 +870,7 @@ export default class Settings extends View {
       );
   }
 
-  handlr(t, cx) {
+  handlrLayoutOptions(t) {
     const s = settings(), p = this.person;
     return v_flex().w_full()
       .child(this.heading(t, "Workspace"))
@@ -1541,9 +1541,7 @@ export default class Settings extends View {
                   .px(compact ? 14 : 28)
                   .py(compact ? 16 : 22)
                   .child(
-                    this.section === "handlr"
-                      ? this.handlr(t, cx)
-                      : this.section === "look"
+                    this.section === "look"
                       ? this.look(t, cx)
                       : this.section === "keyboard"
                         ? this.keyboard(t)
