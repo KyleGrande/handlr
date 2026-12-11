@@ -486,13 +486,15 @@ export default class Settings extends View {
   }
 
   modSetting(t, mod, item) {
+    const id = `st-mod-option-${mod.id}-${item.id}`;
+    if (item.type === "action") {
+      const control = this.button(t, id, item.label ?? "Open", (_e, cx) => this.changeModSetting(item, undefined, cx));
+      return this.row(t, item.title, item.description, control);
+    }
     const on = item.on ?? true, off = item.off ?? false;
     const value = item.setting ? this.person[item.setting] : shared(item.shared);
     const enabled = (value ?? item.default ?? false) === on;
-    const id = `st-mod-option-${mod.id}-${item.id}`;
-    const control = item.type === "action"
-      ? this.button(t, id, item.label ?? "Open", (_e, cx) => this.changeModSetting(item, undefined, cx))
-      : this.toggle(t, id, enabled, (_e, cx) => this.changeModSetting(item, enabled ? off : on, cx));
+    const control = this.toggle(t, id, enabled, (_e, cx) => this.changeModSetting(item, enabled ? off : on, cx));
     return this.row(t, item.title, item.description, control);
   }
 

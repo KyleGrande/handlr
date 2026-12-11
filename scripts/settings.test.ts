@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 
 // What a click in the Settings window writes to settings.json, without a window or a core.
 const source = await readFile(new URL("../mods/frame/settings/main.js", import.meta.url), "utf8");
+const layoutsManifest = JSON.parse(await readFile(new URL("../mods/layouts/mod.json", import.meta.url), "utf8"));
 // settings.json as the mod sees it through readTextFile / writeTextFile.
 const disk: {
   raw: string | null;
@@ -114,7 +115,10 @@ const values: Record<string, any> = {
   },
   layoutOptions: () => ({}),
   unavailableLayoutOptions: () => unavailable,
-  shared: () => shown.name,
+  shared: (key: string) => {
+    if (typeof key !== "string") throw new TypeError("shared needs a string key");
+    return key === "layout" ? shown.name : undefined;
+  },
   appHome: () => "/home",
   notify: (n: any) => { disk.toasts.push(n); },
   readTextFile: async () => {
@@ -265,6 +269,22 @@ test("the Layout card follows a pick and brings its options with it", () => {
   } finally {
     record = false;
     otherLayouts = {};
+  }
+});
+
+test("the Layouts Settings button renders both actions and saved preferences", () => {
+  record = true;
+  try {
+    const view = new Settings();
+    view.modList = [{ ...layoutsManifest, id: "layouts", handlr: true, panel: true, openable: true, about: "Saved layouts" }];
+    const cx = { stop_propagation() {}, notify() {} };
+    const list = view.mods({});
+    control(list, "st-mod-settings-layouts")!.click!(null, cx);
+    const detail = view.mods({});
+    expect(control(detail, "st-mod-option-layouts-remember-per-space")).toBeDefined();
+    expect(control(detail, "st-mod-option-layouts-manage-layouts")).toBeDefined();
+  } finally {
+    record = false;
   }
 });
 
