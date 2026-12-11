@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 // What a click in the Settings window writes to settings.json, without a window or a core.
 const source = await readFile(new URL("../mods/frame/settings/main.js", import.meta.url), "utf8");
 const layoutsManifest = JSON.parse(await readFile(new URL("../mods/layouts/mod.json", import.meta.url), "utf8"));
+const machinesManifest = JSON.parse(await readFile(new URL("../mods/machines/mod.json", import.meta.url), "utf8"));
 // settings.json as the mod sees it through readTextFile / writeTextFile.
 const disk: {
   raw: string | null;
@@ -293,6 +294,36 @@ test("the Layouts Settings button renders both actions and saved preferences", (
     const detail = view.mods({});
     expect(control(detail, "st-mod-option-layouts-remember-per-space")).toBeDefined();
     expect(control(detail, "st-mod-option-layouts-manage-layouts")).toBeDefined();
+  } finally {
+    record = false;
+  }
+});
+
+test("Mods links Machines to the built-in section and hides Settings for mods without options", async () => {
+  record = true;
+  try {
+    const view = new Settings();
+    view.handle = { focus() {} };
+    view.modList = [
+      { ...machinesManifest, id: "machines", handlr: true, panel: true, openable: true },
+      { id: "files", title: "Files", handlr: true, panel: true, openable: true, settings: [] },
+    ];
+    let loads = 0;
+    view.loadMachines = async () => { loads++; };
+    const list = view.mods({});
+    expect(control(list, "st-mod-settings-files")).toBeUndefined();
+    expect(control(list, "st-mod-open-files")).toBeDefined();
+    const pending: Promise<void>[] = [];
+    const cx = {
+      stop_propagation() {},
+      notify() {},
+      spawn: (task: (cx: { notify(): void }) => Promise<void>) => { pending.push(task(cx)); },
+    };
+    control(list, "st-mod-settings-machines")!.click!(null, cx);
+    await Promise.all(pending);
+    expect(view.section).toBe("machines");
+    expect(view.modDetail).toBeNull();
+    expect(loads).toBe(1);
   } finally {
     record = false;
   }

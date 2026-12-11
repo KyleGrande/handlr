@@ -1830,5 +1830,5 @@ Context, Toolbox, Rigs and Ticket remain optional and start off.
 With Handlr selected, Settings → Look → Active layout shows its appearance
 controls and a shortcut to the Mods list. Seamless and No Headers still use
 app-wide settings.
-Settings → Mods → a mod name opens that mod's settings page; declarations live
-in the mod's own `mod.json`. Existing stored preference keys stay unchanged.
+Settings → Mods shows a Settings button only for mods that declare settings in
+`mod.json`. Machines opens the existing Machines section of Settings.

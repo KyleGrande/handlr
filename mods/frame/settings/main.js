@@ -461,6 +461,7 @@ export default class Settings extends View {
       if (!group.length) continue;
       body.child(this.heading(t, title));
       for (const mod of group) {
+        const hasSettings = !mod.error && Boolean(mod.settings?.length);
         const control = h_flex().gap(8).items_center()
           .when(mod.panel && Boolean(this.modWorkspace) && this.modWorkspace.name === layout()?.workspace, el => {
             const on = modPanels(this.modWorkspace.document, mod.id).length > 0;
@@ -469,10 +470,10 @@ export default class Settings extends View {
               .child(this.toggle(t, `st-mod-enabled-${mod.id}`, on, (_e, cx) => { cx.stop_propagation(); this.setModEnabled(mod, !on, cx); })));
           })
           .when(mod.pending, el => el.child(this.button(t, `st-mod-review-${mod.id}`, "Review update", (_e, cx) => { cx.stop_propagation(); run("mod.update", { name: mod.id }); })))
-          .when(mod.openable, el => el.child(this.button(t, `st-mod-open-${mod.id}`, "Open", (_e, cx) => { cx.stop_propagation(); this.openMod(mod); })));
-        control.child(this.button(t, `st-mod-settings-${mod.id}`, "Settings ›", (_e, cx) => { cx.stop_propagation(); this.selectMod(mod.id, cx); }));
+          .when(mod.openable, el => el.child(this.button(t, `st-mod-open-${mod.id}`, "Open", (_e, cx) => { cx.stop_propagation(); this.openMod(mod); })))
+          .when(hasSettings, el => el.child(this.button(t, `st-mod-settings-${mod.id}`, "Settings ›", (_e, cx) => { cx.stop_propagation(); this.selectMod(mod.id, cx); })));
         body.child(this.row(t, mod.title, `${mod.about} · ${mod.kind} · ${mod.id}`, control)
-          .cursor_pointer().on_click((_e, cx) => this.selectMod(mod.id, cx)));
+          .when(hasSettings, el => el.cursor_pointer().on_click((_e, cx) => this.selectMod(mod.id, cx))));
         if (mod.error) body.child(div().py(6).text_size(12).text_color(t.blocked).child(mod.error));
       }
     }
@@ -480,6 +481,7 @@ export default class Settings extends View {
   }
 
   selectMod(id, cx) {
+    if (id === "machines") return this.selectSection("machines", cx);
     this.section = "mods"; this.modDetail = id; this.modSettingsError = null;
     if (!this.modList) cx.spawn(async cx => { await this.loadMods(); cx.notify(); });
     cx.notify();
