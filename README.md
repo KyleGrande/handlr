@@ -45,7 +45,13 @@ Handlr's local packaging uses a separate bundle identifier (`dev.handlr.app`)
 and its own icon. It does not enable Herdr's automatic release updater.
 The inherited upstream release workflow is gated to the upstream repository.
 
-To prepare a Handlr download, push a `handlr-v<version>` tag matching the
+After CI passes for a push to `main`, **Handlr downloads** builds the tested
+commit and automatically publishes a [GitHub prerelease](https://github.com/KyleGrande/handlr/releases)
+tagged `handlr-main-<short SHA>`. Both the Apple Silicon and Windows x64 ZIPs
+and their SHA-256 checksums must be ready before publication. Pull requests
+and manual workflow runs never publish previews.
+
+To prepare a versioned Handlr download, push a `handlr-v<version>` tag matching the
 version in `Cargo.toml` after the release checks in [AGENTS.md](AGENTS.md).
 The **Handlr downloads** workflow builds Apple Silicon and Windows x64 ZIPs
 and attaches each successful build with its SHA-256 checksum to a draft
