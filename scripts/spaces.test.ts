@@ -13,14 +13,16 @@ function harness(replies: unknown[] = [], storage = new Map<string, string>(), s
   const availability = [{ name: null as string | null, layout: "ready" }];
   const moves: { id: string; index: number }[] = [];
   const handlers: Record<string, (...args: any[]) => void> = {};
-  const env = { layout: null as unknown };
+  const env = { layout: null as unknown, panel: null as { embedded_header: boolean } | null };
   // The list's scroll position: the requests the view makes are what the sidebar would scroll by.
   const ScrollHandle = { new: () => ({ calls: [] as number[], scroll_to_item(index: number) { this.calls.push(index); } }) };
-  const theme = () => new Proxy({}, { get: () => "#000000" });
+  const fills: string[] = [];
+  const theme = () => new Proxy({}, { get: (_, key) => key === "surface" ? "#00000000" : "#000000" });
   const tracked: unknown[] = [];
   const labels: string[] = [];
   const element: any = new Proxy({}, { get: (_, method) => (...args: any[]) => {
     if (String(method).startsWith("on_")) handlers[String(method)] = args.at(-1);
+    if (method === "bg") fills.push(args[0]);
     if (method === "track_scroll") tracked.push(args[0]);
     if (method === "when" && args[0]) args[1](element);
     if (method === "child" && typeof args[0] === "string") labels.push(args[0]);
@@ -41,15 +43,26 @@ function harness(replies: unknown[] = [], storage = new Map<string, string>(), s
       moves.push(args);
     },
     ...Array(4).fill(() => element), () => null, () => availability, execGit, () => ({ active: true }), watch,
-    ScrollHandle, theme, () => env.layout, () => {}, () => null,
+    ScrollHandle, theme, () => env.layout, () => {}, () => env.panel,
   );
   const view = new Spaces();
   view.reconnecting = {};
   view.folded = new Set(["cloud"]);
   view.refreshMachines = () => {};
   const cx = { timer: { every() {} }, notify() {}, spawn(fn: (cx: unknown) => Promise<unknown>) { tasks.push(fn(cx)); } };
-  return { view, calls, tasks, cx, storage, moves, handlers, snapshot, availability, env, tracked, labels };
+  return { view, calls, tasks, cx, storage, moves, handlers, snapshot, availability, env, tracked, labels, fills };
 }
+
+test("embedded Spaces uses the Seamless panel surface while standalone Spaces keeps chrome", () => {
+  const { view, env, fills } = harness();
+  view.grouped = () => [];
+  view.render();
+  expect(fills).toEqual(["#000000"]);
+  fills.length = 0;
+  env.panel = { embedded_header: true };
+  view.render();
+  expect(fills.at(-1)).toBe("#00000000");
+});
 
 test("git grouping reads refs for normal, detached, unborn and bare worktrees", async () => {
   // Git answers with real paths, and the temp folder is behind a link on macOS (/var -> /private/var).
