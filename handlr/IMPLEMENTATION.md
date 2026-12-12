@@ -346,7 +346,7 @@ verification. The production Herdr installation was not replaced.
 
 ## Core session setting — 2026-11-13
 
-Installed Handlr includes Settings → Machines → Core session, with a switch to
+Installed Handlr includes Settings → Your herd → Core session, with a switch to
 reuse Herdr's existing session or use Handlr's separate session. The setting is
 stored as `core_session` (`shared` / `own`) and is frozen at app startup so the
 main connection and mod commands cannot target different sessions after a
