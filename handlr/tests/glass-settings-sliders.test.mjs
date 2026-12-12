@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const source = await readFile(new URL('../../mods/frame/settings/main.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../../mods/frame/settings/appearance.js', import.meta.url), 'utf8');
 test('all three sliders coalesce changed values for their captured layout without saving untouched defaults', async () => {
   const timers = [], tasks = [], writes = [];
   let name = 'Handlr';
@@ -15,9 +15,9 @@ test('all three sliders coalesce changed values for their captured layout withou
     setGlassFinish: async (values, layout) => writes.push({ values, layout }),
   };
   const names = [...source.matchAll(/^import \{([^}]*)\}/gm)].flatMap(m => m[1].split(',').map(n => n.trim()));
-  const Settings = new Function(...names, source.replace(/^import .*;\n/gm, '').replace('export default class Settings', 'return class Settings'))(...names.map(n => values[n] ?? (() => undefined)));
+  const appearance = new Function(...names, source.replace(/^import .*;\n/gm, '').replace('export const appearance =', 'return'))(...names.map(n => values[n] ?? (() => undefined)));
   const cx = { focus_handle: () => ({ focus() {} }), notify() {}, spawn(fn) { tasks.push(fn(cx)); }, timer: { every() {}, after(_delay, callback) { timers.push(callback); } } };
-  const view = new Settings(); view.load = async () => {}; view.init({}, cx);
+  const view = { ...appearance }; view.initGlass(cx);
   assert.deepEqual(Object.keys(view.glassSliders), ['background', 'frost', 'terminal']);
   view.glassSliders.background.change(42, cx);
   view.glassSliders.frost.change(60, cx);

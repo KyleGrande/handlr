@@ -669,7 +669,7 @@ No arguments.
 
 ## `app.settings`
 
-Open Settings. Sections are look, machines, alerts, updates, privacy, and keyboard (macOS only).
+Open or raise Settings. Sections are look, machines, mods, alerts, updates, privacy, and keyboard (macOS only).
 
 | Argument | Required |
 |---|---|
@@ -684,6 +684,12 @@ No arguments.
 ## `app.download_update`
 
 Download an available Herdr update and stage it for restart.
+
+No arguments.
+
+## `app.test_notification`
+
+Send a test system notification now (macOS asks for permission the first time).
 
 No arguments.
 

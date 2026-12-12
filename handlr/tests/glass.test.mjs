@@ -164,15 +164,15 @@ test('controller copies remain synchronized across the mod module sandbox', asyn
 });
 
 test('Settings toggles Glass and Seamless independently and immediately refreshes their combination', async () => {
-  const text = (await readFile(new URL('../../mods/frame/settings/main.js', import.meta.url), 'utf8'))
-    .replace(/^import .*;\n/gm, '').replace('export default class Settings', 'class Settings');
+  const text = (await readFile(new URL('../../mods/frame/settings/appearance.js', import.meta.url), 'utf8'))
+    .replace(/^import .*;\n/gm, '').replace('export const appearance', 'const appearance');
   const events = [];
   let enabled = false;
-  const { Settings, toggleSeamless } = new Function('View', 'window', 'setGlass', 'glassEnabled', 'notify',
-    text + '; return {Settings,toggleSeamless};')(
+  const { appearance, toggleSeamless } = new Function('View', 'window', 'setGlass', 'glassEnabled', 'notify',
+    text + '; return {appearance,toggleSeamless};')(
     class {}, () => ({ platform: 'macos' }), async value => { events.push(['glass', value]); enabled = value; },
     () => enabled, value => { throw new Error(value.body); });
-  const view = new Settings();
+  const view = { ...appearance };
   view.person = { colors: { chrome: '#123456', surface: '#654321', accent: '#abcdef' } };
   const original = structuredClone(view.person);
   toggleSeamless(view.person);

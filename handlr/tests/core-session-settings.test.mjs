@@ -2,8 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const option = JSON.parse(await readFile(new URL('../../mods/machines/mod.json', import.meta.url), 'utf8')).settings.find(item => item.id === 'core-session');
-const source = await readFile(new URL('../../mods/frame/settings/main.js', import.meta.url), 'utf8');
+const modules = await Promise.all(['pages/herd', 'store', 'ui'].map(async module =>
+  readFile(new URL(`../../mods/frame/settings/${module}.js`, import.meta.url), 'utf8'),
+));
+const source = modules.join('\n');
 function harness(raw) {
   const nodes = [];
   const element = () => {
@@ -29,9 +31,9 @@ function harness(raw) {
     readTextFile: async () => disk,
     writeTextFile: async (_path, text, expected) => { assert.equal(disk, expected); disk = text; },
   };
-  const names = [...source.matchAll(/^import \{([^}]*)\}/gm)].flatMap(m => m[1].split(',').map(n => n.trim()));
-  const Settings = new Function(...names, source.replace(/^import .*;\n/gm, '').replace('export default class Settings', 'return class Settings'))(...names.map(n => values[n] ?? (() => {})));
-  const view = new Settings();
+  const names = [...new Set([...source.matchAll(/^import \{([^}]*)\}/gm)].flatMap(m => m[1].split(',').map(n => n.trim())).filter(name => name !== 'MONO'))];
+  const view = new Function(...names, source.replace(/^import .*;\n/gm, '').replace(/^export /gm, '')
+    + '\nreturn { ...ui, ...store, ...herdPage };')(...names.map(n => values[n] ?? (() => {})));
   view.person = JSON.parse(raw);
   return { view, nodes, disk: () => JSON.parse(disk) };
 }
@@ -39,9 +41,9 @@ function harness(raw) {
 for (const [before, after] of [[undefined, 'shared'], ['shared', 'own'], ['own', 'shared']]) {
   test(`session switch persists ${before ?? 'default'} → ${after} and preserves layout preferences`, async () => {
     const h = harness(JSON.stringify({ font_size: 17, ...(before ? { core_session: before } : {}) }));
-    h.view.modSetting({}, { id: 'machines' }, option);
+    h.view.coreSession({});
     let pending;
-    h.nodes.find(n => n.id === 'st-mod-option-machines-core-session').click(null, {
+    h.nodes.find(n => n.id === 'st-core-session').click(null, {
       spawn: fn => { pending = fn({ notify() {} }); },
     });
     await pending;

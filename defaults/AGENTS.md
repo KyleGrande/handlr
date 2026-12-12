@@ -520,12 +520,10 @@ Properties any node can have:
   handle Ctrl-clicks (Cmd-clicks on macOS) in terminals, in order. Clone a
   shipped layout before adding link handlers.
 - Root only: `"toast": "my-toast"` chooses the mod that shows notifications
-  (Herdr's own and every `notify()`), in place of the shipped `toast`; an
-  unknown mod logs a warning and falls back to `toast`. It gets the same
-  `props()`: `{title, body, level, icon, action, timeout, overlay}` (`timeout`
-  is optional). A mod that hands them to the system instead
-  (`exec("notify-send", ...)`) closes itself at once
-  with `closeOverlay(props().overlay)`.
+  in In-app mode, including Herdr's own alerts and every `notify()` call.
+  An unknown mod logs a warning and falls back to the shipped `toast`.
+  The mod gets `props()` with `{title, body, level, icon, action, timeout, overlay}`
+  (`timeout` is optional).
 - Colors are theme names (`border`, `accent`, `surface`, ...) or `#rrggbb[aa]`.
 
 A personal terminal menu replaces the whole menu; it doesn't merge items.
@@ -1073,7 +1071,7 @@ The main ones:
   (personal tree edits; on shipped layouts only click/look fields change),
   `layout.reset {name?}` (reset a shipped layout and its clicks),
   `layout.clone {name, as?}` (duplicate, then switch; default `<name>-copy`).
-- App: `mod.clone {name, as?}` (duplicate; default `<name>-copy`), `mod.open {name}` (again: closes it), `overlay.close {id?}`, `app.help` (again: closes it), `app.palette` (again: closes it), `app.settings {section?}`
+- App: `mod.clone {name, as?}` (duplicate; default `<name>-copy`), `mod.open {name}` (again: closes it), `overlay.close {id?}`, `app.help` (again: closes it), `app.palette` (again: closes it), `app.settings {section?}` (open or raise the movable Settings window and optionally select a section)
   (sections: `look`, `machines`, `mods`, `alerts`, `updates`, `privacy`, and `keyboard` on macOS; Your herd manages herd devices and SSH machines; settings edit the same files you do).
   `app.check_updates` (check on demand, including when automatic checks are off), `app.download_update` (stage a release reported by `updates().app.available`), `app.update_core` (a newer herdr-core of this generation, terminals kept;
   never one a package manager owns), `app.welcome`, `app.whats_new`, `app.feedback {message?, from?}` (from `"person"` or `"agent"`; opens a review window, where the person can paste up to 3 screenshots; never sends until the person clicks Send), `app.reset`,
@@ -1199,10 +1197,12 @@ What's about the user, never a look:
   to restore headers, drag handles and actions. Saved collapse state is retained.
 - `sounds`: `{ "enabled": true, "done": "<file>", "blocked": "<file>" }`.
   When an agent needs the person, or finishes while they aren't looking at
-  it, Herdr plays a sound and (unless they're looking) posts a toast that
-  goes there when clicked. `done` / `blocked` replace the bundled MP3s
+  it, Herdr plays a sound and (unless they're looking) posts a notification
+  that goes there when clicked. `done` / `blocked` replace the bundled MP3s
   (path absolute or relative to `~/.config/herdr-app`). Changes apply live,
   including the Play buttons in Settings > Alerts.
+- `notifications`: `"in_app"` (default) shows app and agent notifications as
+  toasts. `"system"` sends them to the OS. Change this live in Settings > Alerts.
 - `core_session`: `"own"` uses Handlr's separate Core session; `"shared"`
   connects to Herdr's default Core by removing the launcher's HC_SESSION,
   HC_SOCKET and XDG state/config/runtime overrides from child processes.
@@ -1701,8 +1701,8 @@ All of it is in `herdr.d.ts`. In short:
   returns an id; the mod gets `props().overlay` and closes itself with
   `closeOverlay(id)`; Esc closes the top dialog or popup. `frame: "none"`
   drops Herdr's border, corners and shadow so the mod draws its own.
-  `notify({ title, body, level, icon, timeout })` posts a notification, drawn
-  by the layout-chosen mod (default: `toast`).
+  `notify({ title, body, level, icon, timeout })` posts a notification using the
+  delivery selected in Settings > Alerts. In-app delivery uses the layout's toast mod.
 - Windows (`kind: "window"`): stay open until closed, over the layout and
   under dialogs; a press the mod doesn't stop drags it (stop it on your
   controls, like a title bar's buttons), it stays where dropped, and the one
@@ -1752,7 +1752,18 @@ All of it is in `herdr.d.ts`. In short:
 - App icon badge: `setBadge(text)` puts `text` on the app's Dock icon (macOS; other platforms
   ignore it), e.g. `setBadge(blocked ? String(blocked) : null)`. The last call wins; `null` or `""`
   clears it.
-- `notify({ ..., action: { name, args } })`: the toast runs the command when clicked.
+- System notifications: `systemNotify({ tag, title, body })` posts a native notification
+  (Notification Center on macOS) as Herdr. A newer one from this mod with the same `tag`
+  replaces the older one; other mods' tags never clash with yours. `withdrawSystemNotification(tag)`
+  takes it down. `nextSystemNotificationClick()` resolves with `{ tag }` when the person clicks
+  one this mod posted, after Herdr comes forward; the mod decides what a click does
+  (e.g. `run("agent.focus", { terminal })`). If the OS launches Herdr from a notification,
+  the click waits until a copy of the mod calls `nextSystemNotificationClick()`.
+  Check `window().active` if a mod's notification should only show while the person is away.
+  On macOS, run Herdr from an app bundle and use Send a test notification in Settings > Alerts
+  (`app.test_notification`) to request permission the first time.
+- `notify({ ..., action: { name, args } })` runs the command when clicked. System
+  notification actions for `notify()` are available in the session that posted them.
 - This copy: `props()`, `shared(key)` / `setShared(key, value)` (every mod
   sees it; setting re-renders the copies that read that key), `nextCommand()` (key commands for this
   mod: `cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); …; cx.notify(); } })`).
