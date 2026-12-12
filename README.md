@@ -51,7 +51,8 @@ The **Handlr downloads** workflow builds Apple Silicon and Windows x64 ZIPs
 and attaches each successful build with its SHA-256 checksum to a draft
 prerelease. Review the assets, add release notes, and publish it on GitHub
 Releases.
-Run the workflow manually from the Actions tab to verify packaging before tagging.
+Pull requests that change Windows packaging run the Windows build. Run the
+workflow manually from the Actions tab to verify both platforms before tagging.
 
 ## Attribution
 

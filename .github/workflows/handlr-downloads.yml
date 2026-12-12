@@ -6,11 +6,8 @@ on:
   pull_request:
     paths:
       - .github/workflows/handlr-downloads.yml
-      - handlr/scripts/prepare-release.mjs
-      - handlr/scripts/package-macos.mjs
       - handlr/scripts/package-windows.mjs
       - handlr/scripts/public-launcher.cmd
-      - handlr/scripts/public-launcher.mjs
       - handlr/scripts/release-config.mjs
   workflow_dispatch:
 
@@ -27,10 +24,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { platform: macos-arm64, runner: macos-15 }
-          - { platform: windows-x64, runner: windows-2022 }
-    runs-on: ${{ matrix.runner }}
+        # Hosted Apple Silicon jobs can time out waiting for a runner.
+        # Run that packaging check on demand or when preparing a release.
+        platform: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-x64"]' || '["macos-arm64","windows-x64"]') }}
+    runs-on: ${{ matrix.platform == 'macos-arm64' && 'macos-15' || 'windows-2022' }}
     timeout-minutes: 45
     defaults:
       run:
