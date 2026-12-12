@@ -209,7 +209,7 @@ fn module(values: BTreeMap<String, Value>, calls: Rc<RefCell<Calls>>) -> HostMod
         shared.borrow_mut().shared.insert(a.string(0)?.into(), from_host(a.value(1)?));
         Ok(HostValue::Null)
     });
-    for name in ["run", "playSound", "setAgentOrder", "setWindowTitle", "setBadge", "openOverlay", "closeOverlay", "notify", "presentUpdateNotes"] {
+    for name in ["run", "playSound", "setAgentOrder", "setWindowTitle", "setBadge", "systemNotify", "withdrawSystemNotification", "openOverlay", "closeOverlay", "notify", "presentUpdateNotes"] {
         let calls = calls.clone();
         module = module.function(name, move |a| {
             if name == "run" {
@@ -238,6 +238,7 @@ fn module(values: BTreeMap<String, Value>, calls: Rc<RefCell<Calls>>) -> HostMod
     module = module.async_function("pickFolder", |_| Ok(async { Ok(HostValue::Null) }));
     module = module.async_function("pickFiles", |_| Ok(async { Ok(HostValue::Null) }));
     module = module.async_function("nextCommand", |_| Ok(std::future::pending::<herdr_shell::HostResult>()));
+    module = module.async_function("nextSystemNotificationClick", |_| Ok(std::future::pending::<herdr_shell::HostResult>()));
     module = module.cancellable_async_function("watchFolder", HostValue::Array(vec![]), |_| Ok(std::future::pending::<herdr_shell::HostResult>()));
     for name in ["exec", "hc", "readTextFile", "writeTextFile", "sendFeedback"] {
         let calls = calls.clone();
@@ -1956,7 +1957,7 @@ fn settings_machines_shows_wsl_distros_on_windows(cx: &mut TestAppContext) {
     let policy = Policy::new().with_host_module(module(values, calls.clone())).unwrap();
     let root = staged.wrapper(
         "frame/settings",
-        "this.picking = 'wsl'; cx.spawn(async (cx) => { await this.loadMachines(); this.selectWsl('Debian', cx); });",
+        "this.picking = 'wsl'; cx.spawn(async (cx) => { await this.loadWsl(); this.selectWsl('Debian', cx); });",
     );
     let window = cx.add_window(|_, _| Empty);
     let mut session = window
@@ -2030,11 +2031,11 @@ fn settings_machines_shows_wsl_distros_on_windows(cx: &mut TestAppContext) {
     .unwrap();
     assert!(tree4.contains("Restart to switch to Ubuntu"), "pending distro must be explicit: {tree4}");
     assert!(tree4.contains("st-wsl-button") && tree4.contains("Ubuntu (WSL)"), "selector must show the saved choice: {tree4}");
-    assert!(tree4.contains("Connected · hc"), "active connection must remain visible: {tree4}");
     let mut local_lines = tree4.lines().skip_while(|line| !line.contains("st-local-machine"));
     let local_row = local_lines.next().expect("This computer row");
     let indent = local_row.len() - local_row.trim_start().len();
     let local = local_lines.take_while(|line| line.len() - line.trim_start().len() > indent).collect::<Vec<_>>().join("\n");
+    assert!(local.contains("Connected ·") && local.contains("hc 0.1.5"), "active connection must remain visible: {local}");
     assert!(local.contains(".w[Number(7.0)] .h[Number(7.0)]"), "This computer's status dot must remain visible: {local}");
 }
 

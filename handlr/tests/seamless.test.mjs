@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const source = await readFile(new URL('../../mods/frame/settings/main.js', import.meta.url), 'utf8');
-const toggle = new Function(source.slice(source.indexOf('function toggleSeamless'), source.indexOf('export default class Settings')) + '; return toggleSeamless;')();
+const source = await readFile(new URL('../../mods/frame/settings/appearance.js', import.meta.url), 'utf8');
+const toggle = new Function(source.slice(source.indexOf('function toggleSeamless'), source.indexOf('export const appearance')) + '; return toggleSeamless;')();
 
 test('seamless preserves the app background and hides panel layers and outlines', () => {
   const person = { theme: { dark: 'one', light: 'two' }, colors: { canvas: '#20242a', background: '#17191d', chrome: '#123456', border: '#445566', accent: '#abcdef' } };

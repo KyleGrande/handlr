@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { readMods, modCommand, modPanels } from '../../mods/frame/settings/mods.js';
 
 const execute = promisify(execFile);
-const source = await readFile(new URL('../../mods/frame/settings/main.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../../mods/frame/settings/pages/mods.js', import.meta.url), 'utf8');
 
 test('inventory reads actual installed entry points, treats paths as data, and isolates bad manifests', async () => {
   const base = await mkdtemp(join(tmpdir(), 'handlr-mods-'));
@@ -66,11 +66,10 @@ function harness() {
       }
       return {};
     },
-    layout: () => ({ workspace }), props: () => ({ overlay: 'settings' }),
-    run: (...args) => calls.push(['run', ...args]), closeOverlay: id => calls.push(['close', id]) };
+    layout: () => ({ workspace }), run: (...args) => calls.push(['run', ...args]) };
   const names = [...source.matchAll(/^import \{([^}]*)\}/gm)].flatMap(m => m[1].split(',').map(n => n.trim()));
-  const Settings = new Function(...names, source.replace(/^import .*;\n/gm, '').replace('export default class Settings', 'return class Settings'))(...names.map(n => values[n] ?? (() => undefined)));
-  const view = new Settings();
+  const modsPage = new Function(...names, source.replace(/^import .*;\n/gm, '').replace('export const modsPage =', 'return'))(...names.map(n => values[n] ?? (() => undefined)));
+  const view = { ...modsPage, closeWindow: () => calls.push(['close', 'settings']) };
   return { view, calls, cx, snapshot, flush: () => Promise.all(pending.splice(0)),
     failControl: value => { controlError = value; }, inspectHook: fn => { inspectHook = fn; },
     inventory: value => { inventory = value; }, workspace: value => { workspace = value; } };
