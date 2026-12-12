@@ -3,6 +3,13 @@
   "title": "Tabs",
   "settings": [
     {
+      "id": "hide-terminal-tabs",
+      "title": "Hide terminal tabs",
+      "description": "Hide terminal tabs and the + button. Open sessions and keyboard shortcuts stay available.",
+      "type": "toggle",
+      "shared": "tabs.hide-terminal-tabs"
+    },
+    {
       "id": "hide-panel-buttons",
       "title": "Hide panel buttons",
       "description": "Hide dock and terminal-only buttons in the window bar and fullscreen tab bar.",

@@ -279,6 +279,9 @@ They resize and persist independently of the outer docks.
 In macOS panel workspaces, the window-button strip has controls to hide/show
 each occupied dock (left, top, bottom, right). In fullscreen the controls move
 into the terminal tab bar. Top/bottom buttons include outer and center-only docks.
+Settings → Mods → Tabs → **Hide terminal tabs** hides the workspace tab list
+and + button. The terminal fills the row when no controls need it. Sessions,
+tab commands and keyboard shortcuts keep working. The toggle defaults off.
 Settings → Mods → Tabs → **Hide panel buttons** hides these controls in both locations
 without changing panel visibility. It defaults off and persists in the mod-owned
 `shared("tabs.hide-panel-buttons")` preference; turn it off to restore the buttons.

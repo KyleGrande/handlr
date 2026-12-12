@@ -41,6 +41,44 @@ const values: Record<string, unknown> = {
 };
 const Tabs = new Function(...Object.keys(values), source.replace(/^import .*;\n/gm, "").replace("export default class Tabs", "return class Tabs"))(...Object.values(values));
 
+test("hiding terminal tabs frees the row and keeps fullscreen dock controls independent", () => {
+  const row = { id: "@workspace/tabs", size: { px: 42 } };
+  const root = { id: "@workspace/root", children: [row, { id: "@workspace/zone/left", children: [{}] }] };
+  const win = { platform: "macos", titlebar: "system", fullscreen: false };
+  const prefs: Record<string, boolean> = {};
+  const globals = {
+    ...values, window: () => win, layout: () => root, shared: (key: string) => prefs[key],
+    run(command: string, args: { id: string; px: number }) {
+      expect(command).toBe("layout.resize");
+      expect(args.id).toBe(row.id);
+      row.size.px = args.px;
+    },
+  };
+  const WorkspaceTabs = new Function(...Object.keys(globals), source.replace(/^import .*;\n/gm, "").replace("export default class Tabs", "return class Tabs"))(...Object.values(globals));
+  const view = new WorkspaceTabs();
+  view.init();
+  prefs["tabs.hide-panel-buttons"] = true;
+  expect(view.render().findById("tab-t2")).toBeDefined();
+  prefs["tabs.hide-panel-buttons"] = false;
+  prefs["tabs.hide-terminal-tabs"] = true;
+  expect(view.render().findById("tab-scroll")).toBeUndefined();
+  expect(row.size.px).toBe(0);
+  win.fullscreen = true;
+  const controls = view.render();
+  expect(row.size.px).toBe(42);
+  expect(controls.findById("dock-left")).toBeDefined();
+  expect(controls.findById("tab-new")).toBeUndefined();
+  expect(controls.calls.on_scroll_wheel).toBeUndefined();
+  prefs["tabs.hide-panel-buttons"] = true;
+  expect(view.render().findById("dock-left")).toBeUndefined();
+  expect(row.size.px).toBe(0);
+  prefs["tabs.hide-terminal-tabs"] = false;
+  const restored = new WorkspaceTabs();
+  restored.init();
+  expect(restored.render().findById("tab-new")).toBeDefined();
+  expect(row.size.px).toBe(42);
+});
+
 let now = 1_000_000;
 function wheel() {
   const view = new Tabs();

@@ -396,6 +396,9 @@ docked panels without closing them or changing sizes or placement. Top/bottom
 include the center-only docks. **Terminal only** hides all docked panels;
 **Restore panels** restores the previous visibility. The Tabs mod remembers
 this per layout across restart. Detached floating windows stay independent.
+Settings → Mods → Tabs → **Hide terminal tabs** hides the workspace tab list
+and + button. The terminal fills the row when no controls need it. Sessions,
+tab commands and keyboard shortcuts keep working. The toggle defaults off.
 Settings → Mods → Tabs → **Hide panel buttons** hides the dock and terminal-only controls
 in both locations, preserving panel visibility and the restore snapshot.
 

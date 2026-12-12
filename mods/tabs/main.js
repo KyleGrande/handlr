@@ -183,7 +183,9 @@ export default class Tabs extends View {
   render() {
     const t = theme();
     const space = spaces().find(p => p.active);
-    const shown = space?.tabs ?? [];
+    const hideTabs = Boolean(shared("tabs.hide-terminal-tabs"));
+    if (hideTabs) this.pressed = null;
+    const shown = hideTabs ? [] : space?.tabs ?? [];
     const active = shown.findIndex(tab => tab.active);
     const selected = shown[active]?.id;
     if (selected !== this.selected || active !== this.selectedIndex) {
@@ -251,16 +253,30 @@ export default class Tabs extends View {
           else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
         }).child(svg(icon).size(14)).child(label);
     };
+    const showControls = !hidePanelButtons && (w?.fullscreen || w?.platform !== "macos" || w?.titlebar !== "system");
+    // Keep the mod mounted at zero height so it can react to settings and fullscreen changes.
+    const row = find(root, "@workspace/tabs");
+    const collapse = hideTabs && !w?.buttons && !(showControls && docks.some(d => d.nodes.length));
+    if (row && collapse && row.size?.px > 0) {
+      localStorage.setItem("row-height:" + shared("layout"), String(row.size.px));
+      run("layout.resize", { id: row.id, px: 0 });
+    } else if (row && !collapse && row.size?.px === 0) {
+      const height = Number(localStorage.getItem("row-height:" + shared("layout")));
+      if (height > 0 && Number.isFinite(height)) run("layout.resize", { id: row.id, px: height });
+    }
+    if (row && collapse) return div();
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
-      .on_mouse_up("left", () => { this.pressed = null; })
-      .on_scroll_wheel(e => this.wheel(e))
-      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().track_scroll(this.scroll)
-        .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })
-        .children(shown.map(item)))
-      .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
+      .when(hideTabs, el => el.child(div().flex_1()))
+      .when(!hideTabs, el => el
+        .on_mouse_up("left", () => { this.pressed = null; })
+        .on_scroll_wheel(e => this.wheel(e))
+        .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().track_scroll(this.scroll)
+          .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })
+          .children(shown.map(item)))
+        .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }))))
       .when(Boolean(panel) && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(Boolean(panel) && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
-      .when(!hidePanelButtons && (w?.fullscreen || w?.platform !== "macos" || w?.titlebar !== "system"), el => el.child(controls()))
+      .when(showControls, el => el.child(controls()))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
