@@ -10,17 +10,28 @@ on:
       - handlr/scripts/public-launcher.cmd
       - handlr/scripts/release-config.mjs
   workflow_dispatch:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: handlr-downloads-${{ github.ref }}
+  group: handlr-downloads-${{ github.event.workflow_run.head_sha || github.ref }}
   cancel-in-progress: false
 
 jobs:
   package:
-    if: github.repository == 'KyleGrande/handlr'
+    # Only a successful push in this repository can start an automatic release.
+    if: >-
+      github.repository == 'KyleGrande/handlr' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.conclusion == 'success'))
     strategy:
       fail-fast: false
       matrix:
@@ -35,6 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           submodules: true
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -100,11 +112,12 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  draft:
+  release:
     needs: package
     if: >-
-      !cancelled() && github.repository == 'KyleGrande/handlr' && github.event_name == 'push'
-      && github.ref_type == 'tag' && github.actor == 'KyleGrande'
+      !cancelled() && github.repository == 'KyleGrande/handlr' &&
+      ((github.event_name == 'workflow_run' && needs.package.result == 'success') ||
+       (github.event_name == 'push' && github.ref_type == 'tag' && github.actor == 'KyleGrande'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -114,19 +127,34 @@ jobs:
         with:
           pattern: Handlr-*
           path: dist
-      - name: Attach downloads to a draft prerelease
+      - name: Attach downloads and publish verified main builds
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          MAIN_SHA: ${{ github.event.workflow_run.head_sha }}
         working-directory: dist
         run: |
-          tag="$GITHUB_REF_NAME"
-          tagged_commit=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            [[ "$MAIN_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+            tag="handlr-main-${MAIN_SHA:0:12}"
+            tagged_commit="$MAIN_SHA"
+            title="Handlr preview ${MAIN_SHA:0:12}"
+            options=(--target "$MAIN_SHA" --generate-notes)
+          else
+            tag="$GITHUB_REF_NAME"
+            tagged_commit=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)
+            title="Handlr ${tag#handlr-v}"
+            options=(--verify-tag)
+          fi
           files=()
           for platform in macos-arm64 windows-x64; do
             artifact="Handlr-$platform"
             archive="$artifact.zip"
-            [[ -d "$artifact" ]] || continue
+            if [[ ! -d "$artifact" ]]; then
+              [[ -z "$MAIN_SHA" ]] && continue
+              echo "Missing $artifact" >&2
+              exit 1
+            fi
             if [[ "$tagged_commit" != "$(tr -d '\r\n' < "$artifact/build-commit.txt")" ]]; then
               echo "$archive was built from a different commit than the release tag." >&2
               exit 1
@@ -141,9 +169,9 @@ jobs:
             exit 1
           fi
 
-          if ! release=$(gh release view "$tag" --json isDraft,assets,url); then
-            gh release create "$tag" --verify-tag --draft --prerelease \
-              --title "Handlr ${tag#handlr-v}" \
+          if ! release=$(gh release view "$tag" --json isDraft,assets,url,targetCommitish); then
+            gh release create "$tag" "${options[@]}" --draft --prerelease \
+              --title "$title" \
               --notes-file - <<'NOTES'
           ### Downloads
 
@@ -154,9 +182,17 @@ jobs:
 
           Each ZIP has a matching SHA-256 checksum file.
           NOTES
-            release=$(gh release view "$tag" --json isDraft,assets,url)
+            release=$(gh release view "$tag" --json isDraft,assets,url,targetCommitish)
+          fi
+          if [[ -n "$MAIN_SHA" && $(jq -r .targetCommitish <<< "$release") != "$MAIN_SHA" ]]; then
+            echo "Release target does not match tested commit." >&2
+            exit 1
           fi
           if [[ $(jq -r .isDraft <<< "$release") != true ]]; then
+            if [[ -n "$MAIN_SHA" ]]; then
+              echo "Already published $tag."
+              exit 0
+            fi
             echo "The release for $tag is already published." >&2
             exit 1
           fi
@@ -176,4 +212,9 @@ jobs:
           if (( ${#pending[@]} > 0 )); then
             gh release upload "$tag" "${pending[@]}"
           fi
-          echo "[Review the draft prerelease]($(jq -r .url <<< "$release"))" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -n "$MAIN_SHA" ]]; then
+            gh release edit "$tag" --draft=false --prerelease --latest=false
+            echo "[Handlr preview](https://github.com/$GH_REPO/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "[Review the draft prerelease]($(jq -r .url <<< "$release"))" >> "$GITHUB_STEP_SUMMARY"
+          fi
