@@ -50,6 +50,22 @@ test('build outputs and generated runtime declarations do not require rebuilding
   } finally { f.close(); }
 });
 
+test('a cold Zig build can populate Ghostty packages without hiding manifest edits', () => {
+  const f = fixture();
+  try {
+    const ghostty = join(f.root, 'vendor/ghostty');
+    mkdirSync(ghostty, { recursive: true });
+    const manifest = join(ghostty, 'build.zig.zon');
+    writeFileSync(manifest, 'original dependency hash');
+    const before = sourceSnapshot(f.root);
+    mkdirSync(join(ghostty, 'zig-pkg/dep'), { recursive: true });
+    writeFileSync(join(ghostty, 'zig-pkg/dep/build.zig'), 'downloaded dependency');
+    assert.equal(sourceSnapshot(f.root).fingerprint, before.fingerprint);
+    writeFileSync(manifest, 'new dependency hash');
+    assert.notEqual(sourceSnapshot(f.root).fingerprint, before.fingerprint);
+  } finally { f.close(); }
+});
+
 test('native dependency and symlink target edits invalidate the snapshot', () => {
   const f = fixture();
   try {

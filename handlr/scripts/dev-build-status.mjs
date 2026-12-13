@@ -38,6 +38,9 @@ export function sourceSnapshot(root = repoRoot) {
     if (ancestors.has(canonical)) throw new Error(`Cyclic source directory: ${relative}`);
     const next = new Set(ancestors).add(canonical);
     for (const name of readdirSync(absolute).sort()) {
+      // Zig populates this ignored download cache during the first build.
+      // Ghostty's build.zig.zon pins the dependency hashes and stays in the snapshot.
+      if (relative === 'vendor/ghostty' && name === 'zig-pkg') continue;
       if (excluded.has(name) || name === 'jsconfig.json' || name.endsWith('.d.ts')) continue;
       visit(`${relative}/${name}`, next);
     }
